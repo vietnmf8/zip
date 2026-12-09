@@ -470,8 +470,12 @@
       lastClickedZip = info;
       activeZip = info;
       renderFab();
+    } else if (anyFile) {
+      // Clicked another non-ZIP file/folder row -> slide down immediately (0 ms)
+      activeZip = null;
+      renderFab();
     } else {
-      scheduleRefresh(180);
+      scheduleRefresh(50);
     }
   }
 

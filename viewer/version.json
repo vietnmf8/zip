@@ -1,6 +1,6 @@
 {
-  "version": "1.0.12",
+  "version": "1.0.13",
   "downloadUrl": "https://vietnmf8.github.io/zip/DriveStoryViewer-Team.zip",
   "repoUrl": "https://github.com/vietnmf8/zip",
-  "notes": "Chuyển hiệu ứng trượt lên/xuống sang Web Animations API (không bị CSS của Google Drive ghi đè)."
+  "notes": "Tối ưu độ trễ ẩn nút Mở xem (dạt xuống tức thì khi bấm sang file khác hoặc bỏ chọn)."
 }
