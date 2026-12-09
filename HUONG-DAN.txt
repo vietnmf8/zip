@@ -1,0 +1,17 @@
+========================================================
+  DRIVE STORY VIEWER — HUONG DAN NHANH CHO TEAM
+========================================================
+
+1. CAI DAT LAN DAU (chi lam 1 lan duy nhat — 30 giay):
+   - Giai nen thu muc nay ra 1 noi co dinh tren may (vi du: D:\DriveStoryViewer).
+   - Mo Chrome, go len thanh dia chi:  chrome://extensions
+   - Bat nut "Che do danh cho nha phat trien" (Developer mode) o goc tren ben phai.
+   - Bam "Tai tien ich da giai nen" (Load unpacked) -> chon thu muc "extension".
+   - Xong! Vao Google Drive, chon file .zip / tep nen va bam nut xanh
+     "Mo xem Story / HTML" o goc duoi ben phai de xem thang sang tab moi.
+
+2. CAP NHAT KHI CO BAN MOI (chi 2 click):
+   - Khi bieu tuong Drive Story Viewer tren Chrome hien nhan do "NEW":
+     Buoc 1: Mo thu muc nay -> nhay dup chuot vao file "Cap-nhat.bat" (cho 3 giay bao HOAN TAT).
+     Buoc 2: Bam bieu tuong Drive Story Viewer tren Chrome -> bam nut "Tai lai Extension".
+   - Xong! (Bam F5 lai tab Google Drive neu dang mo san.)

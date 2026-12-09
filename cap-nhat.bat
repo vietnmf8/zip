@@ -1,17 +1,18 @@
 @echo off
 chcp 65001 >nul
-title Cap nhat Drive Story Viewer Extension
+title Cap nhat Drive Story Viewer
 setlocal
+set "DSV_ROOT=%~dp0"
 
 echo ========================================================
-echo   Cap nhat Drive Story Viewer Extension tu GitHub
+echo   CAP NHAT DRIVE STORY VIEWER EXTENSION
 echo ========================================================
 echo.
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ErrorActionPreference = 'Stop';" ^
   "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12;" ^
-  "$root = (Resolve-Path '%~dp0').Path;" ^
+  "$root = $env:DSV_ROOT.TrimEnd('\');" ^
   "$targetExt = Join-Path $root 'extension';" ^
   "if (-not (Test-Path $targetExt) -and (Test-Path (Join-Path $root 'manifest.json'))) { $targetExt = $root };" ^
   "$oldVer = 'chua cai';" ^
@@ -20,23 +21,31 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$tmp = Join-Path $env:TEMP ('dsv_update_' + [guid]::NewGuid().ToString('N'));" ^
   "New-Item -ItemType Directory -Path $tmp -Force | Out-Null;" ^
   "try {" ^
-  "  $zipFile = Join-Path $tmp 'repo.zip';" ^
-  "  Write-Host 'Dang tai ban moi nhat tu GitHub (vietnmf8/zip)...' -ForegroundColor Cyan;" ^
-  "  Invoke-WebRequest -Uri 'https://github.com/vietnmf8/zip/archive/refs/heads/main.zip' -OutFile $zipFile -UseBasicParsing;" ^
-  "  Write-Host 'Dang giai nen...' -ForegroundColor Cyan;" ^
+  "  $zipFile = Join-Path $tmp 'pack.zip';" ^
+  "  $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds();" ^
+  "  Write-Host '[1/3] Dang tai ban moi nhat...' -ForegroundColor Cyan;" ^
+  "  $downloaded = $false;" ^
+  "  $u1 = 'https://vietnmf8.github.io/zip/DriveStoryViewer-Team.zip?t=' + $ts;" ^
+  "  $u2 = 'https://github.com/vietnmf8/zip/archive/refs/heads/main.zip';" ^
+  "  foreach ($uri in @($u1, $u2)) {" ^
+  "    try { Invoke-WebRequest -Uri $uri -OutFile $zipFile -UseBasicParsing; $downloaded = $true; break } catch {}" ^
+  "  };" ^
+  "  if (-not $downloaded) { throw 'Khong the tai ban cap nhat tu may chu.' };" ^
+  "  Write-Host '[2/3] Dang cap nhat thu muc extension...' -ForegroundColor Cyan;" ^
   "  Expand-Archive -Path $zipFile -DestinationPath $tmp -Force;" ^
-  "  $srcExt = Join-Path $tmp 'zip-main\extension';" ^
-  "  if (-not (Test-Path (Join-Path $srcExt 'manifest.json'))) { throw 'Khong tim thay thu muc extension trong ban tai ve.' };" ^
+  "  $srcExt = $null;" ^
+  "  foreach ($cand in @((Join-Path $tmp 'extension'), (Join-Path $tmp 'DriveStoryViewer\extension'), (Join-Path $tmp 'zip-main\extension'))) {" ^
+  "    if (Test-Path (Join-Path $cand 'manifest.json')) { $srcExt = $cand; break }" ^
+  "  };" ^
+  "  if (-not $srcExt) { throw 'Khong tim thay thu muc extension trong goi cap nhat.' };" ^
   "  $newVer = (Get-Content (Join-Path $srcExt 'manifest.json') -Raw | ConvertFrom-Json).version;" ^
   "  if (-not (Test-Path $targetExt)) { New-Item -ItemType Directory -Path $targetExt -Force | Out-Null };" ^
-  "  Write-Host ('Dang cap nhat thu muc: ' + $targetExt) -ForegroundColor Cyan;" ^
   "  Copy-Item -Path (Join-Path $srcExt '*') -Destination $targetExt -Recurse -Force;" ^
-  "  $srcBat = Join-Path $tmp 'zip-main\cap-nhat.bat';" ^
-  "  if ((Test-Path $srcBat) -and ($targetExt -ne $root)) { Copy-Item -Path $srcBat -Destination (Join-Path $root 'cap-nhat.bat') -Force -ErrorAction SilentlyContinue };" ^
   "  Write-Host '';" ^
-  "  Write-Host ('THANH CONG! Da cap nhat Extension: v' + $oldVer + ' -> v' + $newVer) -ForegroundColor Green;" ^
+  "  Write-Host ('[3/3] HOAN TAT! Da cap nhat: v' + $oldVer + ' -> v' + $newVer) -ForegroundColor Green;" ^
   "  Write-Host '';" ^
-  "  Write-Host 'Buoc cuoi: Mo Chrome -> chrome://extensions/ -> bam nut Tai lai (vong tron) tren Drive Story Viewer, sau do F5 lai tab Google Drive.' -ForegroundColor Yellow;" ^
+  "  Write-Host 'Buoc cuoi: Bam bieu tuong Drive Story Viewer tren thanh Chrome' -ForegroundColor Yellow;" ^
+  "  Write-Host '           -> bam nut [Tai lai Extension] trong khung vang la xong!' -ForegroundColor Yellow;" ^
   "} finally {" ^
   "  Remove-Item -Path $tmp -Recurse -Force -ErrorAction SilentlyContinue;" ^
   "}"

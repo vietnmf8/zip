@@ -16,7 +16,7 @@ function renderUpdateInfo(info) {
       updateDesc.append(document.createTextNode(info.notes), document.createElement('br'));
     }
     const code = document.createElement('code');
-    code.textContent = 'cap-nhat.bat';
+    code.textContent = 'Cap-nhat.bat';
     updateDesc.append('Chạy ', code, ' rồi bấm nút bên dưới để áp dụng bản mới.');
     updateBox.classList.remove('hidden');
     upToDateEl.classList.add('hidden');

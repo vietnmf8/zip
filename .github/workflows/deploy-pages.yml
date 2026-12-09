@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Build DriveStoryViewer-Team.zip
+        run: node scripts/build-team-pack.mjs viewer/DriveStoryViewer-Team.zip
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload viewer artifact

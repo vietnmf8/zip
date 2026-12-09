@@ -18,19 +18,21 @@ Chrome Extension cho phép chọn file `.zip` trên **Google Drive** (Articulate
 
 ---
 
-## Cách cài đặt cho cả team (chỉ 1 bước — không cần chạy server)
+## Cách cài đặt cho cả team (chỉ 1 link tải gọn — không có code thừa)
 
-Trang Viewer tĩnh đã được triển khai sẵn tại **`https://vietnmf8.github.io/zip/`** và cấu hình mặc định trong Extension.
+Trang Viewer tĩnh đã triển khai sẵn tại **`https://vietnmf8.github.io/zip/`** và cấu hình mặc định trong Extension.
 
-1. Tải (hoặc clone) kho này về máy: `https://github.com/vietnmf8/zip`.
-2. Mở Chrome và truy cập `chrome://extensions/`.
-3. Bật công tắc **Chế độ dành cho nhà phát triển (Developer mode)** ở góc trên bên phải.
+1. Tải gói cài đặt siêu gọn cho team (~15 KB):
+   **https://vietnmf8.github.io/zip/DriveStoryViewer-Team.zip**
+2. Giải nén ra 1 thư mục cố định trên máy (ví dụ `D:\DriveStoryViewer`).
+3. Mở Chrome và truy cập `chrome://extensions/` → bật **Chế độ dành cho nhà phát triển (Developer mode)** ở góc trên phải.
 4. Bấm **Tải tiện ích đã giải nén (Load unpacked)** → chọn thư mục **`extension/`**.
-5. Vào Google Drive, **chọn** hoặc **mở preview** bất kỳ file `.zip` nào → bấm nút **`▶ Mở xem Story / HTML`** ở góc dưới bên phải (hoặc **chuột phải** → **`▶ Mở xem Story / HTML từ ZIP`**) là mở thẳng `story.html` / `index.html` sang tab mới!
+5. Vào Google Drive, **chọn** hoặc **mở preview** bất kỳ file `.zip` / tệp nén nào → bấm nút **`▶ Mở xem Story / HTML`** ở góc dưới bên phải (hoặc **chuột phải** → **`▶ Mở xem Story / HTML từ ZIP`**) là mở thẳng `story.html` / `index.html` sang tab mới!
 
-### Cách cập nhật bản mới cho đồng nghiệp (1-click, không cần biết code)
-1. Double-click file **`cap-nhat.bat`** (tự tải bản mới nhất từ GitHub và chép đè thư mục `extension/`).
-2. Vào `chrome://extensions/` → bấm nút **Tải lại (↻)** trên thẻ **Drive Story Viewer**, rồi bấm `F5` lại tab Google Drive.
+### Cách cập nhật bản mới cho đồng nghiệp (chỉ 2 click)
+Khi biểu tượng **Drive Story Viewer** trên Chrome hiện nhãn đỏ **`NEW`**:
+1. Nháy đúp vào file **`Cap-nhat.bat`** trong thư mục `DriveStoryViewer` (chờ ~3 giây báo `HOAN TAT`).
+2. Bấm biểu tượng **Drive Story Viewer** trên thanh Chrome → bấm nút **`↻ Tải lại Extension`** trong khung vàng là xong!
 
 > **Lưu ý bảo mật:** Trang `https://vietnmf8.github.io/zip/` chỉ chứa 7 file vỏ giao diện tĩnh. Toàn bộ file ZIP được truyền nội bộ trong Chrome từ Extension sang bộ nhớ OPFS cục bộ trên máy người dùng — **0 byte dữ liệu khóa học rời khỏi máy của bạn**.
 
