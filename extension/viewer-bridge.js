@@ -21,7 +21,42 @@
   window.addEventListener('message', (event) => {
     if (event.source !== window) return;
     const msg = event.data;
-    if (!msg || msg.source !== PAGE_SOURCE || msg.type !== 'REQUEST_DRIVE_DOWNLOAD') return;
+    if (!msg || msg.source !== PAGE_SOURCE) return;
+
+    if (msg.type === 'REQUEST_DRIVE_META') {
+      const { requestId, fileId, authUser } = msg;
+      chrome.runtime
+        .sendMessage({
+          type: 'GET_DRIVE_META',
+          fileId,
+          authUser: authUser || '0',
+        })
+        .then((res) => {
+          window.postMessage(
+            {
+              source: EXT_SOURCE,
+              type: 'DRIVE_META_RESULT',
+              requestId,
+              meta: res?.ok ? res.meta : null,
+            },
+            '*',
+          );
+        })
+        .catch(() => {
+          window.postMessage(
+            {
+              source: EXT_SOURCE,
+              type: 'DRIVE_META_RESULT',
+              requestId,
+              meta: null,
+            },
+            '*',
+          );
+        });
+      return;
+    }
+
+    if (msg.type !== 'REQUEST_DRIVE_DOWNLOAD') return;
 
     const { requestId, fileId, fileName, authUser } = msg;
     let port;

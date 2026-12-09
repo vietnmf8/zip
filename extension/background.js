@@ -6,6 +6,7 @@ import {
   extractDriveFileIdFromUrl,
   extractAuthUserFromUrl,
   isZipMagicBytes,
+  parseContentRangeTotal,
   uint8ArrayToBase64,
 } from './drive-download.js';
 import { fetchLatestVersionInfo, isNewerVersion } from './version.js';
@@ -81,12 +82,13 @@ chrome.alarms?.onAlarm.addListener((alarm) => {
   }
 });
 
-async function openViewerTab({ fileId, fileName, authUser = '0', forceReload = false }) {
+async function openViewerTab({ fileId, fileName, authUser = '0', forceReload = false, driveHint = '' }) {
   const viewerBase = await getConfiguredViewerUrl();
   const target = new URL(viewerBase);
   target.searchParams.set('driveId', fileId);
   if (fileName) target.searchParams.set('name', fileName);
   target.searchParams.set('authuser', String(authUser || '0'));
+  if (driveHint) target.searchParams.set('hint', driveHint);
   if (forceReload) target.searchParams.set('force', '1');
 
   const tab = await chrome.tabs.create({ url: target.href });
@@ -117,6 +119,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       fileName: msg.fileName || '',
       authUser: msg.authUser || extractAuthUserFromUrl(sender.tab?.url || ''),
       forceReload: Boolean(msg.forceReload),
+      driveHint: msg.driveHint || '',
     })
       .then(() => sendResponse({ ok: true }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
@@ -134,6 +137,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'CHECK_FOR_UPDATE') {
     checkForUpdate()
       .then((info) => sendResponse({ ok: true, info }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  if (msg.type === 'GET_DRIVE_META' && msg.fileId) {
+    fetchDriveFileMeta(msg.fileId, msg.authUser || '0')
+      .then((meta) => sendResponse({ ok: true, meta }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }
@@ -166,6 +176,76 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     await openViewerTab(target);
   }
 });
+
+function extractMetaFromResponse(res) {
+  const etag = (res.headers.get('etag') || '').trim();
+  const lastModified = (res.headers.get('last-modified') || '').trim();
+  let remoteSize = parseContentRangeTotal(res.headers.get('content-range'));
+  if (!remoteSize && res.status === 200) {
+    remoteSize = Number(res.headers.get('content-length')) || 0;
+  }
+  return { etag, lastModified, remoteSize };
+}
+
+async function probeRangeUrl(url) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { Range: 'bytes=0-0' },
+      credentials: 'include',
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (!res.ok) {
+      controller.abort();
+      return { ok: false, status: res.status };
+    }
+    if (ct.includes('text/html')) {
+      const html = await res.text();
+      return { ok: true, isHtml: true, html, url: res.url || url };
+    }
+    const meta = extractMetaFromResponse(res);
+    // Cancel body immediately so at most 0-1 byte is transferred
+    try {
+      await res.body?.cancel();
+    } catch {
+      controller.abort();
+    }
+    return { ok: true, isHtml: false, meta };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function fetchDriveFileMeta(fileId, authUser) {
+  const candidates = [
+    buildDriveDownloadUrl(fileId, authUser),
+    buildDriveFallbackUrl(fileId, authUser),
+  ];
+
+  for (const url of candidates) {
+    try {
+      const probe = await probeRangeUrl(url);
+      if (!probe.ok) continue;
+      if (!probe.isHtml) {
+        return probe.meta;
+      }
+      const confirmUrl = extractConfirmDownloadUrl(probe.html, probe.url, authUser);
+      if (confirmUrl) {
+        const confirmed = await probeRangeUrl(confirmUrl);
+        if (confirmed.ok && !confirmed.isHtml) {
+          return confirmed.meta;
+        }
+      }
+    } catch {
+      // try next candidate or fall through to null (fail-safe re-download)
+    }
+  }
+  return null;
+}
 
 async function fetchDriveZipResponse(fileId, authUser) {
   const candidates = [
@@ -265,6 +345,8 @@ chrome.runtime.onConnect.addListener((port) => {
     try {
       const response = await fetchDriveZipResponse(fileId, authUser);
       const totalBytes = Number(response.headers.get('content-length')) || 0;
+      const etag = (response.headers.get('etag') || '').trim();
+      const lastModified = (response.headers.get('last-modified') || '').trim();
       const resolvedName =
         fileName || parseContentDispositionName(response.headers.get('content-disposition')) || '';
 
@@ -296,7 +378,16 @@ chrome.runtime.onConnect.addListener((port) => {
               'Dữ liệu tải về không phải file ZIP hợp lệ (Google Drive có thể đã trả về trang đăng nhập hoặc tệp bị lỗi).',
             );
           }
-          if (!safePost({ type: 'START', requestId, totalBytes, fileName: resolvedName })) {
+          if (
+            !safePost({
+              type: 'START',
+              requestId,
+              totalBytes,
+              fileName: resolvedName,
+              etag,
+              lastModified,
+            })
+          ) {
             return false;
           }
         }
@@ -337,7 +428,15 @@ chrome.runtime.onConnect.addListener((port) => {
         throw new Error('Tệp ZIP trống hoặc không nhận được dữ liệu.');
       }
 
-      safePost({ type: 'DONE', requestId, receivedBytes, totalBytes });
+      safePost({
+        type: 'DONE',
+        requestId,
+        receivedBytes,
+        totalBytes,
+        etag,
+        lastModified,
+        remoteSize: totalBytes || receivedBytes,
+      });
     } catch (err) {
       safePost({
         type: 'ERROR',

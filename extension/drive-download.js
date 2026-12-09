@@ -122,6 +122,14 @@ export function isZipMagicBytes(bytes) {
   );
 }
 
+export function parseContentRangeTotal(header) {
+  if (!header || typeof header !== 'string') return 0;
+  const m = header.match(/\/(\d+)\s*$/);
+  if (!m) return 0;
+  const total = Number.parseInt(m[1], 10);
+  return Number.isFinite(total) && total > 0 ? total : 0;
+}
+
 export function uint8ArrayToBase64(bytes) {
   const CHUNK = 0x8000;
   const parts = [];

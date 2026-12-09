@@ -11,7 +11,7 @@ import {
 } from './zip-reader.js';
 import { getZipFile, getOrCreateExtractedFile, sanitizeKey } from './storage.js';
 
-const SHELL_CACHE = 'dsv-shell-v1';
+const SHELL_CACHE = 'dsv-shell-v2';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -20,6 +20,7 @@ const SHELL_ASSETS = [
   './zip-reader.js',
   './storage.js',
   './scorm-mock.js',
+  './cache-check.js',
 ];
 
 // In-memory index cache (key -> { file, entries, lowerMap })

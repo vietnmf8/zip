@@ -121,6 +121,22 @@
     return rowAria.slice(0, 120);
   }
 
+  function extractModifiedHintFromRow(row) {
+    if (!row) return '';
+    const nodes = row.querySelectorAll?.('[aria-label], [data-tooltip], [title]') || [];
+    for (const node of nodes) {
+      const label =
+        node.getAttribute?.('aria-label') ||
+        node.getAttribute?.('data-tooltip') ||
+        node.getAttribute?.('title') ||
+        '';
+      if (/^(?:ngày sửa đổi|last modified|modified|đã sửa đổi)/i.test(label.trim())) {
+        return label.trim().slice(0, 80);
+      }
+    }
+    return '';
+  }
+
   function extractAnyFileInfoFromElement(el) {
     if (!el) return null;
     const row = el.closest?.('[data-id]');
@@ -131,6 +147,7 @@
       fileId,
       fileName: extractDisplayNameFromRow(row) || fileId,
       authUser: getAuthUser(),
+      driveHint: extractModifiedHintFromRow(row),
     };
   }
 
@@ -140,6 +157,7 @@
     if (!row) return null;
     const fileId = row.getAttribute('data-id');
     if (!isValidDriveId(fileId)) return null;
+    const driveHint = extractModifiedHintFromRow(row);
 
     // 1. Check explicit ".zip" suffix in tooltip / aria-label / innerText
     const candidates = [
@@ -154,7 +172,7 @@
     for (const text of candidates) {
       const zipName = extractZipNameFromText(text);
       if (zipName) {
-        return { fileId, fileName: zipName, authUser: getAuthUser() };
+        return { fileId, fileName: zipName, authUser: getAuthUser(), driveHint };
       }
     }
 
@@ -164,6 +182,7 @@
         fileId,
         fileName: extractDisplayNameFromRow(row) || 'File ZIP',
         authUser: getAuthUser(),
+        driveHint,
       };
     }
 
@@ -318,6 +337,7 @@
           fileId: activeZip.fileId,
           fileName: activeZip.fileName,
           authUser: activeZip.authUser || getAuthUser(),
+          driveHint: activeZip.driveHint || '',
         });
       });
       document.documentElement.appendChild(fab);

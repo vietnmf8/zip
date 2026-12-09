@@ -3,11 +3,13 @@ import {
   sanitizeKey,
   getZipFile,
   createZipWriter,
+  deleteCachedZip,
   saveMetaEntry,
   readMetaList,
   clearAllCache,
 } from './storage.js';
 import { installScormMock } from './scorm-mock.js';
+import { isDriveCacheValid } from './cache-check.js';
 
 const BRIDGE_PAGE_SOURCE = 'dsv-viewer-page';
 const BRIDGE_EXT_SOURCE = 'dsv-extension-bridge';
@@ -171,7 +173,10 @@ function mountCourse(session, entryPath) {
   showView('stage');
 }
 
-async function openCachedPackage(key, { name, driveId, authUser } = {}) {
+async function openCachedPackage(
+  key,
+  { name, driveId, authUser, etag = '', lastModified = '', driveHint = '' } = {},
+) {
   const file = await getZipFile(key);
   if (!file) return false;
 
@@ -190,12 +195,16 @@ async function openCachedPackage(key, { name, driveId, authUser } = {}) {
   }
 
   const displayName = name || key;
+  const existingMeta = (await readMetaList()).find((m) => m.key === sanitizeKey(key));
   await saveMetaEntry({
     key,
     name: displayName,
     size: file.size,
-    driveId: driveId || null,
-    authUser: authUser || '0',
+    driveId: driveId || existingMeta?.driveId || null,
+    authUser: authUser || existingMeta?.authUser || '0',
+    etag: etag || existingMeta?.etag || '',
+    lastModified: lastModified || existingMeta?.lastModified || '',
+    driveHint: driveHint || existingMeta?.driveHint || '',
     primary: detected.primary,
     candidates: detected.candidates,
   });
@@ -204,8 +213,8 @@ async function openCachedPackage(key, { name, driveId, authUser } = {}) {
     {
       key,
       name: displayName,
-      driveId: driveId || null,
-      authUser: authUser || '0',
+      driveId: driveId || existingMeta?.driveId || null,
+      authUser: authUser || existingMeta?.authUser || '0',
       candidates: detected.candidates,
     },
     detected.primary,
@@ -230,6 +239,43 @@ async function openLocalZipFile(file) {
   }
 }
 
+function requestDriveMeta({ fileId, authUser }) {
+  return new Promise((resolve) => {
+    const requestId = `meta_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    let settled = false;
+
+    const finish = (meta) => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener('message', onMessage);
+      clearTimeout(timer);
+      resolve(meta || null);
+    };
+
+    const timer = setTimeout(() => finish(null), 5000);
+
+    const onMessage = (event) => {
+      if (event.source !== window) return;
+      const msg = event.data;
+      if (!msg || msg.source !== BRIDGE_EXT_SOURCE || msg.type !== 'DRIVE_META_RESULT') return;
+      if (msg.requestId !== requestId) return;
+      finish(msg.meta || null);
+    };
+
+    window.addEventListener('message', onMessage);
+    window.postMessage(
+      {
+        source: BRIDGE_PAGE_SOURCE,
+        type: 'REQUEST_DRIVE_META',
+        requestId,
+        fileId,
+        authUser,
+      },
+      '*',
+    );
+  });
+}
+
 function requestDriveDownload({ fileId, fileName, authUser }) {
   return new Promise((resolve, reject) => {
     const requestId = `dl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -240,6 +286,8 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
     let writeChain = Promise.resolve();
     let receivedBytes = 0;
     let totalBytes = 0;
+    let etag = '';
+    let lastModified = '';
     let bridgeResponded = false;
     let settled = false;
 
@@ -279,6 +327,8 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
 
       if (msg.type === 'START') {
         totalBytes = Number(msg.totalBytes) || 0;
+        if (msg.etag) etag = String(msg.etag);
+        if (msg.lastModified) lastModified = String(msg.lastModified);
         const label = msg.fileName || fileName || 'tệp ZIP';
         setLoading(
           `Đang tải ${label}`,
@@ -313,6 +363,8 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
       }
 
       if (msg.type === 'DONE') {
+        if (msg.etag) etag = String(msg.etag);
+        if (msg.lastModified) lastModified = String(msg.lastModified);
         writeChain
           .then(async () => {
             if (!writable) throw new Error('Không nhận được dữ liệu tệp ZIP từ Google Drive.');
@@ -322,7 +374,7 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
             settled = true;
             cleanup();
             notifySwInvalidate(key);
-            resolve(key);
+            resolve({ key, etag, lastModified });
           })
           .catch((e) => fail(e.message || 'Lỗi hoàn tất ghi tệp ZIP.'));
         return;
@@ -348,31 +400,70 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
   });
 }
 
-async function openDriveZip({ fileId, fileName, authUser = '0', forceReload = false }) {
+async function openDriveZip({
+  fileId,
+  fileName,
+  authUser = '0',
+  forceReload = false,
+  driveHint = '',
+}) {
   const key = sanitizeKey(`drive_${fileId}`);
   try {
     setLoading(
       fileName ? `Đang mở ${fileName}` : 'Đang mở tệp từ Google Drive...',
-      forceReload ? 'Đang tải bản mới nhất từ Drive...' : 'Đang kiểm tra bộ nhớ đệm cục bộ...',
+      forceReload
+        ? 'Đang tải bản mới nhất từ Drive...'
+        : 'Đang kiểm tra phiên bản mới nhất trên Drive...',
       10,
     );
 
     if (!forceReload) {
-      const openedFromCache = await openCachedPackage(key, {
-        name: fileName,
-        driveId: fileId,
-        authUser,
-      });
-      if (openedFromCache) return;
+      const existingFile = await getZipFile(key);
+      if (existingFile) {
+        const metaList = await readMetaList();
+        const cachedMeta = metaList.find((m) => m.key === key) || { size: existingFile.size };
+        const remoteMeta = await requestDriveMeta({ fileId, authUser });
+
+        if (isDriveCacheValid({ ...cachedMeta, size: existingFile.size }, remoteMeta, driveHint)) {
+          const openedFromCache = await openCachedPackage(key, {
+            name: fileName,
+            driveId: fileId,
+            authUser,
+            etag: remoteMeta.etag || cachedMeta.etag || '',
+            lastModified: remoteMeta.lastModified || cachedMeta.lastModified || '',
+            driveHint: driveHint || cachedMeta.driveHint || '',
+          });
+          if (openedFromCache) return;
+        }
+
+        // File changed on Drive (or metadata could not be verified): purge stale cache before downloading
+        setLoading(
+          fileName ? `Phát hiện bản mới: ${fileName}` : 'Phát hiện phiên bản mới trên Drive',
+          'Đang tải bản mới nhất từ Google Drive...',
+          12,
+        );
+        await deleteCachedZip(key);
+        notifySwInvalidate(key);
+      }
+    } else {
+      await deleteCachedZip(key);
+      notifySwInvalidate(key);
     }
 
-    await requestDriveDownload({ fileId, fileName, authUser });
-    await openCachedPackage(key, { name: fileName, driveId: fileId, authUser });
+    const dl = await requestDriveDownload({ fileId, fileName, authUser });
+    await openCachedPackage(key, {
+      name: fileName,
+      driveId: fileId,
+      authUser,
+      etag: dl.etag || '',
+      lastModified: dl.lastModified || '',
+      driveHint,
+    });
   } catch (err) {
     showError(err?.message || 'Đã xảy ra lỗi khi mở file ZIP từ Google Drive.', {
       driveId: fileId,
       authUser,
-      onRetry: () => openDriveZip({ fileId, fileName, authUser, forceReload: true }),
+      onRetry: () => openDriveZip({ fileId, fileName, authUser, forceReload: true, driveHint }),
     });
   }
 }
@@ -394,11 +485,17 @@ async function renderRecentList() {
     li.querySelector('.recent-name').textContent = item.name || item.key;
     li.querySelector('.recent-meta').textContent = formatBytes(item.size);
     li.addEventListener('click', () => {
-      openCachedPackage(item.key, {
-        name: item.name,
-        driveId: item.driveId,
-        authUser: item.authUser,
-      }).catch((err) => showError(err.message));
+      if (item.driveId) {
+        openDriveZip({
+          fileId: item.driveId,
+          fileName: item.name,
+          authUser: item.authUser || '0',
+        });
+      } else {
+        openCachedPackage(item.key, {
+          name: item.name,
+        }).catch((err) => showError(err.message));
+      }
     });
     el.recentList.appendChild(li);
   }
@@ -511,9 +608,10 @@ async function boot() {
   const fileName = params.get('name') || '';
   const authUser = params.get('authuser') || '0';
   const forceReload = params.get('force') === '1';
+  const driveHint = params.get('hint') || '';
 
   if (driveId) {
-    await openDriveZip({ fileId: driveId, fileName, authUser, forceReload });
+    await openDriveZip({ fileId: driveId, fileName, authUser, forceReload, driveHint });
   } else {
     showView('drop');
     await renderRecentList();
