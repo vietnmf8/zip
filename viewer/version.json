@@ -1,6 +1,6 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "downloadUrl": "https://github.com/vietnmf8/zip/archive/refs/heads/main.zip",
   "repoUrl": "https://github.com/vietnmf8/zip",
-  "notes": "Thêm kiểm tra bản mới tự động và nút Tải lại Extension ngay trong Popup."
+  "notes": "Tinh chỉnh nhẹ giao diện nút mở file ZIP trong Popup."
 }
