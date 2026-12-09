@@ -369,7 +369,9 @@ chrome.runtime.onConnect.addListener((port) => {
         if (headerProbe.byteLength < 4) return true;
 
         checkedHeader = true;
-        if (!isZipMagicBytes(headerProbe)) {
+        const validZip = isZipMagicBytes(headerProbe);
+        headerProbe = null;
+        if (!validZip) {
           throw new Error(
             'Dữ liệu tải về không phải file ZIP hợp lệ (Google Drive có thể đã trả về trang đăng nhập hoặc tệp bị lỗi).',
           );

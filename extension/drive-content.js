@@ -14,10 +14,13 @@
 
   const ARCHIVE_SRC_RE =
     /(?:\/type\/application\/(?:x-)?zip|x-zip-compressed|\/archive(?:[._/-]|$)|_archive[._-])/i;
+  const FOLDER_SRC_RE = /(?:\/type\/application\/vnd\.google-apps\.folder|_folder[._-]|\/folder[._-])/i;
+  const FOLDER_LABEL_RE =
+    /(?:thư\s*mục\s*google\s*drive|google\s*drive\s*folder|thư\s*mục\s+đã\s+chia\s+sẻ|\bthư\s*mục\s*$|\bfolder\s*$)/i;
   const ARCHIVE_ICON_LABEL_RE =
-    /(?:tệp\s*lưu\s*trữ\s*nén|tệp\s*nén|tệp\s*lưu\s*trữ|kho\s*lưu\s*trữ|thư\s*mục\s*nén|compressed\s*archive|compressed\s*\(zipped\)|zip\s*archive|\bzip\b|\barchive\b)/i;
+    /(?:tệp\s*lưu\s*trữ\s*nén|tệp\s*nén|tệp\s*lưu\s*trữ|thư\s*mục\s*nén|compressed\s*archive|compressed\s*\(zipped\)|zip\s*archive|\bzip\b|\barchive\b)/i;
   const ARCHIVE_TEXT_LABEL_RE =
-    /(?:tệp\s*lưu\s*trữ\s*nén|tệp\s*nén|tệp\s*lưu\s*trữ|kho\s*lưu\s*trữ|thư\s*mục\s*nén|compressed\s*archive|compressed\s*\(zipped\)|zip\s*archive|\s(?:zip|archive)(?:\s+(?:shared|đã chia sẻ))?$)/i;
+    /(?:tệp\s*lưu\s*trữ\s*nén|tệp\s*nén|tệp\s*lưu\s*trữ|thư\s*mục\s*nén|compressed\s*archive|compressed\s*\(zipped\)|zip\s*archive|\s(?:zip|archive)(?:\s+(?:shared|đã chia sẻ))?$)/i;
   const GENERIC_TYPE_LABEL_RE =
     /^(?:tệp\s*lưu\s*trữ\s*nén|tệp\s*nén|tệp\s*lưu\s*trữ|kho\s*lưu\s*trữ|compressed\s*archive|archive|zip|đã chia sẻ|shared|thêm tác vụ|more actions|thao tác khác.*)$/i;
   const TRAILING_DRIVE_META_RE =
@@ -151,12 +154,38 @@
     };
   }
 
+  function isDriveFolderRow(row) {
+    if (!row) return false;
+    const mime = row.getAttribute?.('data-mime-type') || '';
+    if (/vnd\.google-apps\.folder/i.test(mime)) return true;
+    const target = row.getAttribute?.('data-target') || '';
+    if (/^folder$/i.test(target)) return true;
+
+    const rowAria = row.getAttribute?.('aria-label') || '';
+    if (FOLDER_LABEL_RE.test(rowAria)) return true;
+
+    const nodes =
+      row.querySelectorAll?.('img, svg, [role="img"], [data-mime-type], [aria-label]') || [];
+    for (const node of nodes) {
+      const src = node.getAttribute?.('src') || '';
+      if (FOLDER_SRC_RE.test(src)) return true;
+      const nodeMime = node.getAttribute?.('data-mime-type') || '';
+      if (/vnd\.google-apps\.folder/i.test(nodeMime)) return true;
+      const aria = node.getAttribute?.('aria-label') || '';
+      if (aria && FOLDER_LABEL_RE.test(aria) && !ARCHIVE_TEXT_LABEL_RE.test(aria)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function extractZipInfoFromElement(el) {
     if (!el) return null;
     const row = el.closest?.('[data-id]');
     if (!row) return null;
     const fileId = row.getAttribute('data-id');
     if (!isValidDriveId(fileId)) return null;
+    if (isDriveFolderRow(row)) return null;
     const driveHint = extractModifiedHintFromRow(row);
 
     // 1. Check explicit ".zip" suffix in tooltip / aria-label / innerText
