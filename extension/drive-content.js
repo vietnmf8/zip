@@ -449,13 +449,22 @@
     }
   }
 
+  let refreshDueAt = 0;
+
   function refreshActiveZip() {
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
+    refreshDueAt = 0;
     activeZip = detectPreviewOverlayZip() || detectSelectedRowZip();
     renderFab();
   }
 
   function scheduleRefresh(delay = 140) {
+    const due = Date.now() + delay;
+    // Never push back an earlier pending refresh
+    if (refreshTimer && refreshDueAt <= due) return;
     clearTimeout(refreshTimer);
+    refreshDueAt = due;
     refreshTimer = setTimeout(refreshActiveZip, delay);
   }
 
@@ -475,8 +484,15 @@
       activeZip = null;
       renderFab();
     } else {
-      scheduleRefresh(50);
+      scheduleRefresh(16);
     }
+  }
+
+  function handleClickOutside(event) {
+    if (event.target?.closest?.(`#${FAB_ID}`)) return;
+    if (extractZipInfoFromElement(event.target)) return;
+    // Drive clears selection on click/pointerup -> refresh on next microtask (0 ms)
+    queueMicrotask(refreshActiveZip);
   }
 
   if (window.__DSV_TEST_MODE__) {
@@ -491,16 +507,26 @@
   }
 
   document.addEventListener('pointerdown', recordPointerTarget, true);
+  document.addEventListener('click', handleClickOutside, true);
   document.addEventListener('contextmenu', recordPointerTarget, true);
   document.addEventListener('dblclick', recordPointerTarget, true);
-  document.addEventListener('keyup', () => scheduleRefresh(120), true);
+  document.addEventListener('keyup', () => scheduleRefresh(40), true);
 
-  const observer = new MutationObserver(() => scheduleRefresh(200));
+  const observer = new MutationObserver((mutations) => {
+    for (const m of mutations) {
+      if (m.type === 'attributes') {
+        // Drive immediately toggled aria-selected / data-selected -> react instantaneously (0 ms)
+        refreshActiveZip();
+        return;
+      }
+    }
+    scheduleRefresh(120);
+  });
   observer.observe(document.body || document.documentElement, {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['aria-selected', 'data-selected', 'style', 'class'],
+    attributeFilter: ['aria-selected', 'data-selected'],
   });
 
   // Support SPA navigation inside Google Drive
