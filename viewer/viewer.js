@@ -18,6 +18,7 @@ const el = {
   stage: document.getElementById('stage'),
   overlay: document.getElementById('overlay'),
   loadingCard: document.getElementById('loading-card'),
+  loadingStep: document.getElementById('loading-step'),
   loadingTitle: document.getElementById('loading-title'),
   loadingSubtitle: document.getElementById('loading-subtitle'),
   progressFill: document.getElementById('progress-fill'),
@@ -48,6 +49,7 @@ const el = {
 
 let currentSession = null; // { key, name, driveId, authUser, candidates, currentEntry }
 let activeDownloadId = null;
+let highestProgress = 0;
 
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -61,6 +63,19 @@ function formatBytes(bytes) {
   return `${val.toFixed(idx === 0 ? 0 : 1)} ${units[idx]}`;
 }
 
+function formatEta(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 3600) return '';
+  const s = Math.ceil(seconds);
+  if (s < 60) return `còn ~${s} giây`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return rem > 0 ? `còn ~${m} phút ${rem} giây` : `còn ~${m} phút`;
+}
+
+function resetLoadingProgress() {
+  highestProgress = 0;
+}
+
 function showView(mode) {
   el.stage.classList.toggle('hidden', mode !== 'stage');
   el.cornerControls.classList.toggle('hidden', mode !== 'stage');
@@ -70,14 +85,21 @@ function showView(mode) {
   el.dropCard.classList.toggle('hidden', mode !== 'drop');
 }
 
-function setLoading(title, subtitle, percent = null, meta = '') {
+function setLoading(title, subtitle, percent = null, meta = '', stepText = '') {
   showView('loading');
+  if (el.loadingStep) {
+    el.loadingStep.textContent = stepText || '';
+    el.loadingStep.classList.toggle('hidden', !stepText);
+  }
   el.loadingTitle.textContent = title;
   el.loadingSubtitle.textContent = subtitle || '';
   if (percent === null) {
-    el.progressFill.style.width = '18%';
+    el.progressFill.classList.add('indeterminate');
   } else {
-    el.progressFill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+    el.progressFill.classList.remove('indeterminate');
+    const clamped = Math.max(0, Math.min(100, percent));
+    highestProgress = Math.max(highestProgress, clamped);
+    el.progressFill.style.width = `${highestProgress}%`;
   }
   el.progressMeta.textContent = meta;
 }
@@ -169,8 +191,26 @@ function mountCourse(session, entryPath) {
 
   el.menuPopover.classList.add('hidden');
   el.menuToggle.classList.remove('active');
+
+  setLoading(
+    session.name || 'Đang mở bài học',
+    'Đang khởi chạy giao diện bài học...',
+    99,
+    'Sắp xong...',
+    'Bước 3/3 • Khởi chạy',
+  );
+
+  let revealed = false;
+  const reveal = () => {
+    if (revealed) return;
+    revealed = true;
+    el.stage.removeEventListener('load', reveal);
+    clearTimeout(safetyTimer);
+    showView('stage');
+  };
+  const safetyTimer = setTimeout(reveal, 1800);
+  el.stage.addEventListener('load', reveal, { once: true });
   el.stage.src = buildPreviewUrl(session.key, entryPath);
-  showView('stage');
 }
 
 async function openCachedPackage(
@@ -180,7 +220,13 @@ async function openCachedPackage(
   const file = await getZipFile(key);
   if (!file) return false;
 
-  setLoading('Đang mở gói ZIP...', name || '', 96, 'Đọc mục lục file HTML...');
+  setLoading(
+    name || 'Đang mở gói ZIP...',
+    'Đang đọc mục lục bài học từ bộ nhớ cục bộ...',
+    96,
+    'Mở tức thì không cần giải nén',
+    'Bước 3/3 • Mở bài học',
+  );
   const index = await parseZipIndex(file);
   const detected = detectEntryHtml(index.list);
 
@@ -224,8 +270,15 @@ async function openCachedPackage(
 
 async function openLocalZipFile(file) {
   if (!file) return;
+  resetLoadingProgress();
   try {
-    setLoading('Đang đọc file ZIP...', file.name, 25, formatBytes(file.size));
+    setLoading(
+      file.name,
+      'Đang nạp tệp ZIP vào bộ nhớ cục bộ...',
+      null,
+      formatBytes(file.size),
+      'Bước 1/2 • Đọc tệp cục bộ',
+    );
     const key = sanitizeKey(`local_${file.name}_${file.size}_${file.lastModified}`);
     const existing = await getZipFile(key);
     if (!existing) {
@@ -290,6 +343,23 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
     let lastModified = '';
     let bridgeResponded = false;
     let settled = false;
+    const speedSamples = []; // [{ t, bytes }] rolling 3s window
+
+    const computeSpeedAndEta = (now, bytesNow, bytesTotal) => {
+      speedSamples.push({ t: now, bytes: bytesNow });
+      while (speedSamples.length > 2 && now - speedSamples[0].t > 3000) {
+        speedSamples.shift();
+      }
+      if (speedSamples.length < 2) return { speedText: '', etaText: '' };
+      const first = speedSamples[0];
+      const dtSec = (now - first.t) / 1000;
+      const dBytes = bytesNow - first.bytes;
+      if (dtSec < 0.25 || dBytes <= 0) return { speedText: '', etaText: '' };
+      const bps = dBytes / dtSec;
+      const speedText = `${formatBytes(bps)}/s`;
+      const etaText = bytesTotal > bytesNow ? formatEta((bytesTotal - bytesNow) / bps) : '';
+      return { speedText, etaText };
+    };
 
     const cleanup = () => {
       window.removeEventListener('message', onMessage);
@@ -349,10 +419,11 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
 
       if (msg.type === 'ACK') {
         setLoading(
-          fileName ? `Đang tải ${fileName}` : 'Đang tải tệp ZIP...',
-          'Đang chờ Google Drive phản hồi dữ liệu...',
-          4,
-          'Đã kết nối Extension...',
+          fileName || 'Đang mở tệp ZIP...',
+          'Google Drive đang chuẩn bị luồng tải xuống...',
+          null,
+          'Đang chờ dữ liệu đầu tiên từ Google Drive...',
+          'Bước 1/3 • Kết nối Google Drive',
         );
         return;
       }
@@ -362,11 +433,14 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
         if (msg.etag) etag = String(msg.etag);
         if (msg.lastModified) lastModified = String(msg.lastModified);
         const label = msg.fileName || fileName || 'tệp ZIP';
+        speedSamples.length = 0;
+        speedSamples.push({ t: performance.now(), bytes: 0 });
         setLoading(
-          `Đang tải ${label}`,
-          'Đang tải trực tiếp vào bộ nhớ cục bộ của trình duyệt...',
+          label,
+          'Đang tải trực tiếp vào bộ nhớ cục bộ của Chrome...',
           totalBytes > 0 ? 2 : null,
-          totalBytes > 0 ? `0 B / ${formatBytes(totalBytes)}` : 'Đang kết nối Google Drive...',
+          totalBytes > 0 ? `0% • 0 B / ${formatBytes(totalBytes)}` : 'Đang nhận dữ liệu từ Google Drive...',
+          'Bước 2/3 • Đang tải xuống',
         );
         writeChain = writeChain.then(async () => {
           writable = await createZipWriter(key);
@@ -379,11 +453,22 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
         receivedBytes = Number(msg.receivedBytes) || receivedBytes + chunkBytes.byteLength;
         if (msg.totalBytes) totalBytes = Number(msg.totalBytes);
         const pct = totalBytes > 0 ? Math.min(95, Math.round((receivedBytes / totalBytes) * 95)) : null;
-        const meta =
-          totalBytes > 0
-            ? `${pct}% • ${formatBytes(receivedBytes)} / ${formatBytes(totalBytes)}`
-            : `Đã tải ${formatBytes(receivedBytes)}`;
-        setLoading(`Đang tải ${fileName || 'tệp ZIP'}`, 'Đang lưu cục bộ trên Chrome...', pct, meta);
+        const { speedText, etaText } = computeSpeedAndEta(performance.now(), receivedBytes, totalBytes);
+        const parts = [];
+        if (totalBytes > 0) {
+          parts.push(`${pct}%`, `${formatBytes(receivedBytes)} / ${formatBytes(totalBytes)}`);
+        } else {
+          parts.push(`Đã tải ${formatBytes(receivedBytes)}`);
+        }
+        if (speedText) parts.push(speedText);
+        if (etaText) parts.push(etaText);
+        setLoading(
+          fileName || 'Đang tải tệp ZIP...',
+          'Đang lưu cục bộ trên Chrome (lần mở sau sẽ tức thì)...',
+          pct,
+          parts.join(' • '),
+          'Bước 2/3 • Đang tải xuống',
+        );
 
         writeChain = writeChain
           .then(async () => {
@@ -430,13 +515,16 @@ async function openDriveZip({
   driveHint = '',
 }) {
   const key = sanitizeKey(`drive_${fileId}`);
+  resetLoadingProgress();
   try {
     setLoading(
-      fileName ? `Đang mở ${fileName}` : 'Đang mở tệp từ Google Drive...',
+      fileName || 'Đang mở tệp từ Google Drive...',
       forceReload
-        ? 'Đang tải bản mới nhất từ Drive...'
+        ? 'Đang chuẩn bị tải bản mới nhất từ Drive...'
         : 'Đang kiểm tra phiên bản mới nhất trên Drive...',
-      10,
+      null,
+      'Chỉ mất khoảng 1 giây...',
+      'Bước 1/3 • Kiểm tra Google Drive',
     );
 
     if (!forceReload) {
@@ -460,9 +548,11 @@ async function openDriveZip({
 
         // File changed on Drive (or metadata could not be verified): purge stale cache before downloading
         setLoading(
-          fileName ? `Phát hiện bản mới: ${fileName}` : 'Phát hiện phiên bản mới trên Drive',
-          'Đang tải bản mới nhất từ Google Drive...',
-          12,
+          fileName || 'Phát hiện phiên bản mới trên Drive',
+          'File trên Drive vừa được cập nhật — đang tải bản mới nhất...',
+          null,
+          'Đang kết nối Google Drive...',
+          'Bước 1/3 • Phát hiện bản mới',
         );
         await deleteCachedZip(key);
         notifySwInvalidate(key);

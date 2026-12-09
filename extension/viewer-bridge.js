@@ -99,6 +99,13 @@
 
       if (reply.type === 'DONE' || reply.type === 'ERROR') {
         finished = true;
+        window.postMessage({ source: EXT_SOURCE, ...reply }, '*');
+        try {
+          port.disconnect();
+        } catch {
+          // ignore if already disconnected
+        }
+        return;
       }
 
       window.postMessage({ source: EXT_SOURCE, ...reply }, '*');

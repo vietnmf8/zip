@@ -11,7 +11,8 @@ import {
 } from './zip-reader.js';
 import { getZipFile, getOrCreateExtractedFile, sanitizeKey } from './storage.js';
 
-const SHELL_CACHE = 'dsv-shell-v3';
+const SHELL_CACHE = 'dsv-shell-v4';
+const MAX_SW_MEMORY_ZIPS = 5;
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -60,7 +61,11 @@ self.addEventListener('message', (event) => {
 async function getLoadedZip(rawKey) {
   const key = sanitizeKey(rawKey);
   if (zipCache.has(key)) {
-    return zipCache.get(key);
+    // Refresh LRU recency
+    const existing = zipCache.get(key);
+    zipCache.delete(key);
+    zipCache.set(key, existing);
+    return existing;
   }
   const file = await getZipFile(key);
   if (!file) return null;
@@ -71,6 +76,10 @@ async function getLoadedZip(rawKey) {
   }
   const record = { file, entries: index.entries, lowerMap };
   zipCache.set(key, record);
+  while (zipCache.size > MAX_SW_MEMORY_ZIPS) {
+    const oldestKey = zipCache.keys().next().value;
+    zipCache.delete(oldestKey);
+  }
   return record;
 }
 

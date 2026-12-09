@@ -13,7 +13,8 @@ import { fetchLatestVersionInfo, isNewerVersion } from './version.js';
 
 const CONTEXT_MENU_ID = 'dsv-open-drive-zip';
 const UPDATE_ALARM_NAME = 'dsv-check-update';
-const CHUNK_TARGET_BYTES = 1024 * 1024; // 1 MB per IPC message
+const INITIAL_CHUNK_BYTES = 256 * 1024; // 256 KB for fast first progress ticks
+const STEADY_CHUNK_BYTES = 512 * 1024; // 512 KB steady-state for smooth bar & low peak RAM
 
 function registerContextMenu() {
   chrome.contextMenus.removeAll(() => {
@@ -355,6 +356,7 @@ chrome.runtime.onConnect.addListener((port) => {
 
       const reader = response.body.getReader();
       let receivedBytes = 0;
+      let chunksSent = 0;
       let checkedHeader = false;
       let headerProbe = new Uint8Array(0);
       let pending = [];
@@ -403,6 +405,7 @@ chrome.runtime.onConnect.addListener((port) => {
           );
         }
 
+        chunksSent += 1;
         return safePost({
           type: 'CHUNK',
           requestId,
@@ -426,7 +429,8 @@ chrome.runtime.onConnect.addListener((port) => {
         pending.push(value);
         pendingLen += value.byteLength;
 
-        if (pendingLen >= CHUNK_TARGET_BYTES) {
+        const targetChunkBytes = chunksSent < 4 ? INITIAL_CHUNK_BYTES : STEADY_CHUNK_BYTES;
+        if (pendingLen >= targetChunkBytes) {
           if (!flushPending()) {
             await reader.cancel().catch(() => {});
             return;

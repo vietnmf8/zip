@@ -531,12 +531,22 @@
 
   // Support SPA navigation inside Google Drive
   let lastUrl = location.href;
-  setInterval(() => {
+  const urlPollTimer = setInterval(() => {
     if (location.href !== lastUrl) {
       lastUrl = location.href;
       scheduleRefresh(250);
     }
   }, 600);
+
+  window.addEventListener('pagehide', () => {
+    observer.disconnect();
+    clearInterval(urlPollTimer);
+    clearTimeout(refreshTimer);
+    if (fabAnim) {
+      fabAnim.cancel();
+      fabAnim = null;
+    }
+  });
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === 'GET_ACTIVE_ZIP') {

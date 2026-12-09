@@ -100,7 +100,20 @@ body {
   }
 }
 
+.loading-step-pill {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
 .progress-track {
+  position: relative;
   width: 100%;
   height: 8px;
   border-radius: 999px;
@@ -110,16 +123,45 @@ body {
 }
 
 .progress-fill {
+  position: relative;
   width: 0%;
   height: 100%;
-  background: linear-gradient(90deg, #3b82f6, #60a5fa);
-  transition: width 0.15s ease-out;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb, #60a5fa, #3b82f6);
+  background-size: 200% 100%;
+  transition: width 0.22s ease-out;
+  animation: progressGlow 1.8s linear infinite;
+}
+
+.progress-fill.indeterminate {
+  width: 38% !important;
+  transition: none;
+  animation: progressIndeterminate 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes progressGlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes progressIndeterminate {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
 }
 
 .progress-meta {
   font-size: 13px;
   color: var(--muted);
   min-height: 18px;
+  font-variant-numeric: tabular-nums;
 }
 
 .error-badge {
