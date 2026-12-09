@@ -15,42 +15,6 @@
       allowfullscreen
     ></iframe>
 
-    <!-- Tiny unobtrusive corner menu button when playing -->
-    <div id="corner-controls" class="corner-controls hidden">
-      <button
-        id="menu-toggle"
-        class="corner-btn"
-        type="button"
-        title="Tùy chọn (đổi file HTML / tải lại)"
-        aria-label="Tùy chọn"
-      >
-        ⋮
-      </button>
-      <div id="menu-popover" class="menu-popover hidden">
-        <div id="menu-filename" class="menu-filename"></div>
-
-        <label id="entry-picker-wrap" class="menu-field hidden">
-          <span>File HTML</span>
-          <select id="entry-select"></select>
-        </label>
-
-        <div class="menu-actions">
-          <button id="btn-reload-drive" class="menu-action hidden" type="button">
-            ↻ Tải lại từ Drive
-          </button>
-          <button id="btn-open-local" class="menu-action" type="button">
-            📂 Mở file ZIP từ máy
-          </button>
-          <button id="btn-home" class="menu-action" type="button">
-            ☰ Danh sách đã mở
-          </button>
-          <button id="btn-clear-cache" class="menu-action danger" type="button">
-            ✕ Xóa cache tạm
-          </button>
-        </div>
-      </div>
-    </div>
-
     <!-- Centered overlay: loading / error / local dropzone -->
     <main id="overlay" class="overlay">
       <!-- Loading / Progress Card -->

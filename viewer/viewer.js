@@ -34,16 +34,6 @@ const el = {
   recentSection: document.getElementById('recent-section'),
   recentList: document.getElementById('recent-list'),
   btnRecentClear: document.getElementById('btn-recent-clear'),
-  cornerControls: document.getElementById('corner-controls'),
-  menuToggle: document.getElementById('menu-toggle'),
-  menuPopover: document.getElementById('menu-popover'),
-  menuFilename: document.getElementById('menu-filename'),
-  entryPickerWrap: document.getElementById('entry-picker-wrap'),
-  entrySelect: document.getElementById('entry-select'),
-  btnReloadDrive: document.getElementById('btn-reload-drive'),
-  btnOpenLocal: document.getElementById('btn-open-local'),
-  btnHome: document.getElementById('btn-home'),
-  btnClearCache: document.getElementById('btn-clear-cache'),
   fileInput: document.getElementById('file-input'),
 };
 
@@ -78,7 +68,6 @@ function resetLoadingProgress() {
 
 function showView(mode) {
   el.stage.classList.toggle('hidden', mode !== 'stage');
-  el.cornerControls.classList.toggle('hidden', mode !== 'stage');
   el.overlay.classList.toggle('hidden', mode === 'stage');
   el.loadingCard.classList.toggle('hidden', mode !== 'loading');
   el.errorCard.classList.toggle('hidden', mode !== 'error');
@@ -171,26 +160,6 @@ function buildPreviewUrl(key, entryPath) {
 function mountCourse(session, entryPath) {
   currentSession = { ...session, currentEntry: entryPath };
   document.title = session.name ? `${session.name} — Story Viewer` : 'Drive Story Viewer';
-
-  el.menuFilename.textContent = session.name || session.key;
-  el.btnReloadDrive.classList.toggle('hidden', !session.driveId);
-
-  if (session.candidates.length > 1) {
-    el.entrySelect.innerHTML = '';
-    for (const candidate of session.candidates) {
-      const opt = document.createElement('option');
-      opt.value = candidate;
-      opt.textContent = candidate;
-      opt.selected = candidate === entryPath;
-      el.entrySelect.appendChild(opt);
-    }
-    el.entryPickerWrap.classList.remove('hidden');
-  } else {
-    el.entryPickerWrap.classList.add('hidden');
-  }
-
-  el.menuPopover.classList.add('hidden');
-  el.menuToggle.classList.remove('active');
 
   setLoading(
     session.name || 'Đang mở bài học',
@@ -627,10 +596,6 @@ function wireEvents() {
     }
   });
   el.btnErrorLocal.addEventListener('click', () => el.fileInput.click());
-  el.btnOpenLocal.addEventListener('click', () => {
-    el.menuPopover.classList.add('hidden');
-    el.fileInput.click();
-  });
 
   el.fileInput.addEventListener('change', () => {
     const file = el.fileInput.files?.[0];
@@ -655,53 +620,14 @@ function wireEvents() {
     if (file) openLocalZipFile(file);
   });
 
-  el.menuToggle.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const isHidden = el.menuPopover.classList.toggle('hidden');
-    el.menuToggle.classList.toggle('active', !isHidden);
-  });
-
-  document.addEventListener('click', (e) => {
-    if (!el.cornerControls.contains(e.target)) {
-      el.menuPopover.classList.add('hidden');
-      el.menuToggle.classList.remove('active');
-    }
-  });
-
-  el.entrySelect.addEventListener('change', () => {
-    if (currentSession && el.entrySelect.value) {
-      mountCourse(currentSession, el.entrySelect.value);
-    }
-  });
-
-  el.btnReloadDrive.addEventListener('click', () => {
-    if (currentSession?.driveId) {
-      openDriveZip({
-        fileId: currentSession.driveId,
-        fileName: currentSession.name,
-        authUser: currentSession.authUser,
-        forceReload: true,
-      });
-    }
-  });
-
-  el.btnHome.addEventListener('click', async () => {
-    el.stage.src = 'about:blank';
-    showView('drop');
-    await renderRecentList();
-  });
-
-  const handleClearCache = async () => {
+  el.btnRecentClear.addEventListener('click', async () => {
     await clearAllCache();
     const sw = navigator.serviceWorker.controller;
     if (sw) sw.postMessage({ type: 'CLEAR_MEMORY_CACHE' });
     el.stage.src = 'about:blank';
     showView('drop');
     await renderRecentList();
-  };
-
-  el.btnClearCache.addEventListener('click', handleClearCache);
-  el.btnRecentClear.addEventListener('click', handleClearCache);
+  });
 }
 
 async function boot() {
