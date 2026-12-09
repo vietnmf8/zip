@@ -8,8 +8,10 @@ import {
   isZipMagicBytes,
   uint8ArrayToBase64,
 } from './drive-download.js';
+import { fetchLatestVersionInfo, isNewerVersion } from './version.js';
 
 const CONTEXT_MENU_ID = 'dsv-open-drive-zip';
+const UPDATE_ALARM_NAME = 'dsv-check-update';
 const CHUNK_TARGET_BYTES = 1024 * 1024; // 1 MB per IPC message
 
 function registerContextMenu() {
@@ -23,8 +25,61 @@ function registerContextMenu() {
   });
 }
 
-chrome.runtime.onInstalled.addListener(registerContextMenu);
-chrome.runtime.onStartup.addListener(registerContextMenu);
+async function checkForUpdate() {
+  const localVersion = chrome.runtime.getManifest().version;
+  try {
+    const viewerBase = await getConfiguredViewerUrl();
+    const remote = await fetchLatestVersionInfo(viewerBase);
+    const hasUpdate = isNewerVersion(remote.version, localVersion);
+
+    if (hasUpdate) {
+      await chrome.action.setBadgeText({ text: 'NEW' });
+      await chrome.action.setBadgeBackgroundColor({ color: '#ef4444' });
+    } else {
+      await chrome.action.setBadgeText({ text: '' });
+    }
+
+    const result = {
+      localVersion,
+      remoteVersion: remote.version,
+      hasUpdate,
+      downloadUrl: remote.downloadUrl,
+      notes: remote.notes,
+      checkedAt: Date.now(),
+    };
+    await chrome.storage.local.set({ updateInfo: result });
+    return result;
+  } catch (err) {
+    return {
+      localVersion,
+      hasUpdate: false,
+      error: err?.message || 'Không thể kiểm tra cập nhật',
+      checkedAt: Date.now(),
+    };
+  }
+}
+
+function scheduleUpdateAlarm() {
+  chrome.alarms?.create(UPDATE_ALARM_NAME, { periodInMinutes: 360 });
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  registerContextMenu();
+  scheduleUpdateAlarm();
+  checkForUpdate();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  registerContextMenu();
+  scheduleUpdateAlarm();
+  checkForUpdate();
+});
+
+chrome.alarms?.onAlarm.addListener((alarm) => {
+  if (alarm?.name === UPDATE_ALARM_NAME) {
+    checkForUpdate();
+  }
+});
 
 async function openViewerTab({ fileId, fileName, authUser = '0', forceReload = false }) {
   const viewerBase = await getConfiguredViewerUrl();
@@ -72,6 +127,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     getConfiguredViewerUrl()
       .then((url) => chrome.tabs.create({ url }))
       .then(() => sendResponse({ ok: true }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  if (msg.type === 'CHECK_FOR_UPDATE') {
+    checkForUpdate()
+      .then((info) => sendResponse({ ok: true, info }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }
