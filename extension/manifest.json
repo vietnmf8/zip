@@ -1,0 +1,71 @@
+{
+  "manifest_version": 3,
+  "name": "Drive Story Viewer",
+  "version": "1.0.0",
+  "description": "Mở xem trực tiếp file story.html / index.html bên trong file ZIP trên Google Drive chỉ với 1 click.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Drive Story Viewer",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "permissions": [
+    "contextMenus",
+    "storage",
+    "tabs",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://drive.google.com/*",
+    "https://drive.usercontent.google.com/*",
+    "https://*.googleusercontent.com/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://*.github.io/*",
+    "https://*.pages.dev/*",
+    "https://*.netlify.app/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://drive.google.com/*"
+      ],
+      "js": [
+        "drive-content.js"
+      ],
+      "css": [
+        "drive-content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://127.0.0.1/*",
+        "http://localhost/*",
+        "https://*.github.io/*",
+        "https://*.pages.dev/*",
+        "https://*.netlify.app/*"
+      ],
+      "js": [
+        "viewer-bridge.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

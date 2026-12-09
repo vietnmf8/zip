@@ -1,0 +1,68 @@
+#dsv-open-zip-fab.dsv-fab {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 2147483647;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 340px;
+  padding: 10px 16px 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  font-family: 'Google Sans', Roboto, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.42);
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, opacity 0.14s ease;
+}
+
+#dsv-open-zip-fab.dsv-fab:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 34px rgba(37, 99, 235, 0.48);
+}
+
+#dsv-open-zip-fab.dsv-fab:active {
+  transform: translateY(0);
+}
+
+#dsv-open-zip-fab.dsv-hidden {
+  display: none !important;
+}
+
+#dsv-open-zip-fab .dsv-fab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 13px;
+  padding-left: 2px;
+  flex-shrink: 0;
+}
+
+#dsv-open-zip-fab .dsv-fab-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  text-align: left;
+}
+
+#dsv-open-zip-fab .dsv-fab-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+#dsv-open-zip-fab .dsv-fab-sub {
+  font-size: 11px;
+  opacity: 0.88;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Drive Story Viewer</title>
+    <style>
+      body {
+        margin: 0;
+        width: 310px;
+        padding: 16px;
+        background: #0f172a;
+        color: #f8fafc;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 14px;
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: #94a3b8;
+      }
+      .btn {
+        width: 100%;
+        padding: 10px 14px;
+        border: 0;
+        border-radius: 9px;
+        background: #2563eb;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .btn:hover {
+        background: #1d4ed8;
+      }
+      .divider {
+        height: 1px;
+        background: rgba(148, 163, 184, 0.2);
+        margin: 14px 0;
+      }
+      label {
+        display: block;
+        font-size: 11.5px;
+        color: #94a3b8;
+        margin-bottom: 6px;
+      }
+      .row {
+        display: flex;
+        gap: 6px;
+      }
+      input {
+        flex: 1;
+        min-width: 0;
+        padding: 7px 9px;
+        border-radius: 7px;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        background: #1e293b;
+        color: #f8fafc;
+        font-size: 12px;
+      }
+      .save-btn {
+        padding: 7px 11px;
+        border-radius: 7px;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        background: #1e293b;
+        color: #e2e8f0;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .save-btn:hover {
+        background: #334155;
+      }
+      .status {
+        margin-top: 8px;
+        font-size: 11.5px;
+        min-height: 16px;
+        color: #4ade80;
+      }
+      .status.err {
+        color: #f87171;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>▶ Drive Story Viewer</h1>
+    <p>
+      Trên Google Drive, chọn file <strong>.zip</strong> và bấm nút
+      <strong>Mở xem Story / HTML</strong> (hoặc chuột phải) để mở ngay sang tab mới.
+    </p>
+    <button id="btn-open-viewer" class="btn" type="button">Mở file ZIP từ máy tính</button>
+
+    <div class="divider"></div>
+
+    <label for="viewer-url">URL trang Viewer (100% xử lý cục bộ)</label>
+    <div class="row">
+      <input id="viewer-url" type="url" placeholder="https://...pages.dev/" />
+      <button id="btn-save" class="save-btn" type="button">Lưu</button>
+    </div>
+    <div id="status" class="status"></div>
+
+    <script type="module" src="./popup.js"></script>
+  </body>
+</html>

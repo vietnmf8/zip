@@ -1,0 +1,273 @@
+// Google Drive content script: detects selected or previewed .zip files and shows
+// a 1-click floating button to open story.html / index.html in a new tab.
+
+(() => {
+  if (window.__DSV_DRIVE_CONTENT_INSTALLED__) return;
+  window.__DSV_DRIVE_CONTENT_INSTALLED__ = true;
+
+  const FAB_ID = 'dsv-open-zip-fab';
+  let activeZip = null; // { fileId, fileName, authUser }
+  let lastClickedZip = null;
+  let refreshTimer = null;
+
+  function getAuthUser() {
+    const m = location.pathname.match(/\/u\/(\d+)(?:\/|$)/);
+    if (m) return m[1];
+    const p = new URLSearchParams(location.search).get('authuser');
+    return p && /^\d+$/.test(p) ? p : '0';
+  }
+
+  function extractFileIdFromUrl(url) {
+    if (!url) return null;
+    const m = String(url).match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
+    if (m) return m[1];
+    try {
+      const u = new URL(url, location.origin);
+      const id = u.searchParams.get('id');
+      if (id && /^[a-zA-Z0-9_-]{10,}$/.test(id)) return id;
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
+  function isValidDriveId(id) {
+    return typeof id === 'string' && /^[a-zA-Z0-9_-]{10,}$/.test(id);
+  }
+
+  function extractZipNameFromText(text) {
+    if (!text) return null;
+    const cleaned = String(text).replace(/\s+/g, ' ').trim();
+    const match = cleaned.match(/([^\n\r/\\:*?"<>|]+\.zip)\b/i);
+    return match ? match[1].trim() : null;
+  }
+
+  function extractZipInfoFromElement(el) {
+    if (!el) return null;
+    const row = el.closest?.('[data-id]');
+    if (!row) return null;
+    const fileId = row.getAttribute('data-id');
+    if (!isValidDriveId(fileId)) return null;
+
+    // Inspect tooltip / aria-label / inner text for .zip name
+    const candidates = [
+      row.getAttribute('aria-label'),
+      row.getAttribute('data-tooltip'),
+      ...Array.from(row.querySelectorAll('[data-tooltip], [aria-label], [title]'))
+        .slice(0, 8)
+        .map((n) => n.getAttribute('data-tooltip') || n.getAttribute('aria-label') || n.getAttribute('title')),
+      row.innerText,
+    ];
+
+    for (const text of candidates) {
+      const zipName = extractZipNameFromText(text);
+      if (zipName) {
+        return { fileId, fileName: zipName, authUser: getAuthUser() };
+      }
+    }
+    return null;
+  }
+
+  function findRowByZipName(zipName) {
+    if (!zipName) return null;
+    const needle = zipName.toLowerCase();
+    const rows = document.querySelectorAll('[data-id]');
+    for (const row of rows) {
+      const id = row.getAttribute('data-id');
+      if (!isValidDriveId(id)) continue;
+      const text = (
+        row.getAttribute('aria-label') ||
+        row.getAttribute('data-tooltip') ||
+        row.textContent ||
+        ''
+      ).toLowerCase();
+      if (text.includes(needle)) {
+        return { fileId: id, fileName: zipName, authUser: getAuthUser() };
+      }
+    }
+    return null;
+  }
+
+  function detectPreviewOverlayZip() {
+    // 1. Direct /file/d/<id>/view page
+    const urlId = extractFileIdFromUrl(location.href);
+    if (urlId) {
+      const titleZip =
+        extractZipNameFromText(document.title) ||
+        extractZipNameFromText(document.querySelector('[role="heading"], h1, [data-tooltip*=".zip"]')?.textContent);
+      if (titleZip) {
+        return { fileId: urlId, fileName: titleZip, authUser: getAuthUser() };
+      }
+    }
+
+    // 2. Drive lightbox ZIP preview overlay inside a folder view
+    const dialogs = document.querySelectorAll(
+      '[role="dialog"], [aria-modal="true"], [data-target="doc"], .ndfHFb-c4YZDc, [role="presentation"]',
+    );
+    for (const dlg of dialogs) {
+      const rect = dlg.getBoundingClientRect();
+      if (rect.width < 300 || rect.height < 200) continue;
+
+      const headerZip =
+        extractZipNameFromText(dlg.getAttribute('aria-label')) ||
+        extractZipNameFromText(
+          dlg.querySelector('[role="heading"], [data-tooltip*=".zip"], [title*=".zip"], .ndfHFb-c4YZDc-cYSp0e-DARUcf-NnAfwf-i5oIFb')
+            ?.textContent,
+        ) ||
+        extractZipNameFromText(dlg.textContent?.slice(0, 600));
+
+      if (!headerZip) continue;
+
+      // Resolve fileId from dialog links / attributes -> DOM row match -> last clicked ZIP
+      const linkWithId = dlg.querySelector('a[href*="/file/d/"], a[href*="id="]');
+      const idFromLink = extractFileIdFromUrl(linkWithId?.getAttribute('href'));
+      if (idFromLink) {
+        return { fileId: idFromLink, fileName: headerZip, authUser: getAuthUser() };
+      }
+
+      const dataIdNode = dlg.querySelector('[data-id]');
+      const idFromAttr = dataIdNode?.getAttribute('data-id');
+      if (isValidDriveId(idFromAttr)) {
+        return { fileId: idFromAttr, fileName: headerZip, authUser: getAuthUser() };
+      }
+
+      const matchedRow = findRowByZipName(headerZip);
+      if (matchedRow) return matchedRow;
+
+      if (lastClickedZip?.fileId) {
+        return { fileId: lastClickedZip.fileId, fileName: headerZip, authUser: getAuthUser() };
+      }
+    }
+
+    // 3. Fallback: visible top-bar ZIP title (Google Drive lightbox header without dialog role)
+    const topNodes = document.querySelectorAll('[data-tooltip*=".zip"], [aria-label*=".zip"], [role="heading"]');
+    for (const node of topNodes) {
+      const rect = node.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0 || rect.top > 120) continue;
+      if (node.closest('[data-id]')) continue; // skip folder list rows
+      const zipName =
+        extractZipNameFromText(node.getAttribute('data-tooltip')) ||
+        extractZipNameFromText(node.getAttribute('aria-label')) ||
+        extractZipNameFromText(node.textContent);
+      if (!zipName) continue;
+
+      const matchedRow = findRowByZipName(zipName);
+      if (matchedRow) return matchedRow;
+      if (lastClickedZip?.fileId) {
+        return { fileId: lastClickedZip.fileId, fileName: zipName, authUser: getAuthUser() };
+      }
+    }
+
+    return null;
+  }
+
+  function detectSelectedRowZip() {
+    const selected = document.querySelectorAll(
+      '[data-id][aria-selected="true"], [data-id][data-selected="true"]',
+    );
+    for (const row of selected) {
+      const info = extractZipInfoFromElement(row);
+      if (info) return info;
+    }
+    return null;
+  }
+
+  function ensureFab() {
+    let fab = document.getElementById(FAB_ID);
+    if (!fab) {
+      fab = document.createElement('button');
+      fab.id = FAB_ID;
+      fab.type = 'button';
+      fab.className = 'dsv-fab dsv-hidden';
+      fab.innerHTML = `
+        <span class="dsv-fab-icon" aria-hidden="true">▶</span>
+        <span class="dsv-fab-text">
+          <span class="dsv-fab-label">Mở xem Story / HTML</span>
+          <span class="dsv-fab-sub"></span>
+        </span>
+      `;
+      fab.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!activeZip?.fileId) return;
+        chrome.runtime.sendMessage({
+          type: 'OPEN_DRIVE_ZIP',
+          fileId: activeZip.fileId,
+          fileName: activeZip.fileName,
+          authUser: activeZip.authUser || getAuthUser(),
+        });
+      });
+      document.documentElement.appendChild(fab);
+    }
+    return fab;
+  }
+
+  function renderFab() {
+    const fab = ensureFab();
+    if (!activeZip?.fileId) {
+      fab.classList.add('dsv-hidden');
+      return;
+    }
+    const sub = fab.querySelector('.dsv-fab-sub');
+    if (sub) {
+      sub.textContent = activeZip.fileName || 'File ZIP';
+    }
+    fab.title = `Mở xem trực tiếp: ${activeZip.fileName || activeZip.fileId}`;
+    fab.classList.remove('dsv-hidden');
+  }
+
+  function refreshActiveZip() {
+    activeZip = detectPreviewOverlayZip() || detectSelectedRowZip();
+    renderFab();
+  }
+
+  function scheduleRefresh(delay = 140) {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(refreshActiveZip, delay);
+  }
+
+  function recordPointerTarget(event) {
+    if (event.target?.closest?.(`#${FAB_ID}`)) return;
+    const info = extractZipInfoFromElement(event.target);
+    if (info) {
+      lastClickedZip = info;
+      activeZip = info;
+      renderFab();
+    } else {
+      scheduleRefresh(180);
+    }
+  }
+
+  document.addEventListener('pointerdown', recordPointerTarget, true);
+  document.addEventListener('contextmenu', recordPointerTarget, true);
+  document.addEventListener('dblclick', recordPointerTarget, true);
+  document.addEventListener('keyup', () => scheduleRefresh(120), true);
+
+  const observer = new MutationObserver(() => scheduleRefresh(200));
+  observer.observe(document.body || document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['aria-selected', 'data-selected', 'style', 'class'],
+  });
+
+  // Support SPA navigation inside Google Drive
+  let lastUrl = location.href;
+  setInterval(() => {
+    if (location.href !== lastUrl) {
+      lastUrl = location.href;
+      scheduleRefresh(250);
+    }
+  }, 600);
+
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type === 'GET_ACTIVE_ZIP') {
+      refreshActiveZip();
+      sendResponse(activeZip || lastClickedZip || null);
+      return true;
+    }
+    return false;
+  });
+
+  scheduleRefresh(400);
+})();
