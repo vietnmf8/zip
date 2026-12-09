@@ -1,6 +1,6 @@
 {
-  "version": "1.0.7",
+  "version": "1.0.8",
   "downloadUrl": "https://github.com/vietnmf8/zip/archive/refs/heads/main.zip",
   "repoUrl": "https://github.com/vietnmf8/zip",
-  "notes": "Tự phát hiện khi file ZIP trên Drive bị up đè bản mới (kiểm tra ETag / Last-Modified / dung lượng) để không bao giờ mở nhầm cache cũ."
+  "notes": "Sửa lỗi báo nhầm mất kết nối Extension khi Google Drive phản hồi chậm (thêm phản hồi ACK tức thì và gửi START sớm)."
 }

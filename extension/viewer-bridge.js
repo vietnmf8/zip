@@ -128,5 +128,15 @@
       fileName,
       authUser: authUser || '0',
     });
+
+    // Immediately acknowledge bridge connection so viewer never mistakes slow Drive response for missing extension
+    window.postMessage(
+      {
+        source: EXT_SOURCE,
+        requestId,
+        type: 'ACK',
+      },
+      '*',
+    );
   });
 })();

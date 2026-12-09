@@ -356,8 +356,33 @@ chrome.runtime.onConnect.addListener((port) => {
       const reader = response.body.getReader();
       let receivedBytes = 0;
       let checkedHeader = false;
+      let headerProbe = new Uint8Array(0);
       let pending = [];
       let pendingLen = 0;
+
+      const checkZipHeaderAndStart = (bytes) => {
+        if (checkedHeader) return true;
+        const combined = new Uint8Array(headerProbe.byteLength + bytes.byteLength);
+        combined.set(headerProbe, 0);
+        combined.set(bytes, headerProbe.byteLength);
+        headerProbe = combined;
+        if (headerProbe.byteLength < 4) return true;
+
+        checkedHeader = true;
+        if (!isZipMagicBytes(headerProbe)) {
+          throw new Error(
+            'Dữ liệu tải về không phải file ZIP hợp lệ (Google Drive có thể đã trả về trang đăng nhập hoặc tệp bị lỗi).',
+          );
+        }
+        return safePost({
+          type: 'START',
+          requestId,
+          totalBytes,
+          fileName: resolvedName,
+          etag,
+          lastModified,
+        });
+      };
 
       const flushPending = () => {
         if (pendingLen === 0) return true;
@@ -371,24 +396,9 @@ chrome.runtime.onConnect.addListener((port) => {
         pendingLen = 0;
 
         if (!checkedHeader) {
-          checkedHeader = true;
-          if (!isZipMagicBytes(merged)) {
-            throw new Error(
-              'Dữ liệu tải về không phải file ZIP hợp lệ (Google Drive có thể đã trả về trang đăng nhập hoặc tệp bị lỗi).',
-            );
-          }
-          if (
-            !safePost({
-              type: 'START',
-              requestId,
-              totalBytes,
-              fileName: resolvedName,
-              etag,
-              lastModified,
-            })
-          ) {
-            return false;
-          }
+          throw new Error(
+            'Dữ liệu tải về không phải file ZIP hợp lệ (tệp quá ngắn hoặc bị lỗi).',
+          );
         }
 
         return safePost({
@@ -404,6 +414,11 @@ chrome.runtime.onConnect.addListener((port) => {
         const { done, value } = await reader.read();
         if (done) break;
         if (!value || value.byteLength === 0) continue;
+
+        if (!checkZipHeaderAndStart(value)) {
+          await reader.cancel().catch(() => {});
+          return;
+        }
 
         receivedBytes += value.byteLength;
         pending.push(value);

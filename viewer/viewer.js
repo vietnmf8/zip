@@ -294,6 +294,7 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
     const cleanup = () => {
       window.removeEventListener('message', onMessage);
       clearTimeout(bridgeTimeout);
+      clearTimeout(retryPostTimer);
     };
 
     const fail = async (errMsg) => {
@@ -308,13 +309,33 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
       reject(new Error(errMsg));
     };
 
+    const sendDownloadRequest = () => {
+      window.postMessage(
+        {
+          source: BRIDGE_PAGE_SOURCE,
+          type: 'REQUEST_DRIVE_DOWNLOAD',
+          requestId,
+          fileId,
+          fileName,
+          authUser,
+        },
+        '*',
+      );
+    };
+
+    const retryPostTimer = setTimeout(() => {
+      if (!bridgeResponded && !settled) {
+        sendDownloadRequest();
+      }
+    }, 1500);
+
     const bridgeTimeout = setTimeout(() => {
       if (!bridgeResponded) {
         fail(
           'Không kết nối được với Chrome Extension. Hãy kiểm tra Extension "Drive Story Viewer" đã bật và được cấp quyền cho trang này.',
         );
       }
-    }, 6000);
+    }, 8000);
 
     const onMessage = (event) => {
       if (event.source !== window) return;
@@ -324,6 +345,17 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
 
       bridgeResponded = true;
       clearTimeout(bridgeTimeout);
+      clearTimeout(retryPostTimer);
+
+      if (msg.type === 'ACK') {
+        setLoading(
+          fileName ? `Đang tải ${fileName}` : 'Đang tải tệp ZIP...',
+          'Đang chờ Google Drive phản hồi dữ liệu...',
+          4,
+          'Đã kết nối Extension...',
+        );
+        return;
+      }
 
       if (msg.type === 'START') {
         totalBytes = Number(msg.totalBytes) || 0;
@@ -386,17 +418,7 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
     };
 
     window.addEventListener('message', onMessage);
-    window.postMessage(
-      {
-        source: BRIDGE_PAGE_SOURCE,
-        type: 'REQUEST_DRIVE_DOWNLOAD',
-        requestId,
-        fileId,
-        fileName,
-        authUser,
-      },
-      '*',
-    );
+    sendDownloadRequest();
   });
 }
 
