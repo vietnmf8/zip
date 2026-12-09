@@ -370,6 +370,8 @@
         });
       });
       document.documentElement.appendChild(fab);
+      // Force initial layout in hidden state so the very first show animates smoothly upward
+      void fab.offsetWidth;
     }
     return fab;
   }
@@ -378,6 +380,8 @@
     const fab = ensureFab();
     if (!activeZip?.fileId) {
       fab.classList.add('dsv-hidden');
+      fab.setAttribute('aria-hidden', 'true');
+      fab.tabIndex = -1;
       return;
     }
     const sub = fab.querySelector('.dsv-fab-sub');
@@ -385,6 +389,8 @@
       sub.textContent = activeZip.fileName || 'File ZIP';
     }
     fab.title = `Mở xem trực tiếp: ${activeZip.fileName || activeZip.fileId}`;
+    fab.removeAttribute('aria-hidden');
+    fab.tabIndex = 0;
     fab.classList.remove('dsv-hidden');
   }
 

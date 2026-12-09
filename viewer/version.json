@@ -1,6 +1,6 @@
 {
-  "version": "1.0.9",
+  "version": "1.0.10",
   "downloadUrl": "https://vietnmf8.github.io/zip/DriveStoryViewer-Team.zip",
   "repoUrl": "https://github.com/vietnmf8/zip",
-  "notes": "Nâng cấp giao diện cập nhật 2 bước thông minh: tự nhận biết khi đã chạy Cap-nhat.bat và nhắc nếu bấm Tải lại sớm."
+  "notes": "Thêm hiệu ứng trượt lên/xuống mượt mà cho nút Mở xem Story / HTML trên Google Drive."
 }
