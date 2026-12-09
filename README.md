@@ -18,36 +18,25 @@ Chrome Extension cho phép chọn file `.zip` trên **Google Drive** (Articulate
 
 ---
 
-## Cách dùng thử ngay (30 giây)
+## Cách cài đặt cho cả team (chỉ 1 bước — không cần chạy server)
 
-### Bước 1: Bật Viewer cục bộ để test nhanh
-Double-click file `start-viewer.bat` (giữ cửa sổ terminal mở trong lúc dùng thử ở chế độ local).
+Trang Viewer tĩnh đã được triển khai sẵn tại **`https://vietnmf8.github.io/zip/`** và cấu hình mặc định trong Extension.
 
-### Bước 2: Cài Extension lên Chrome
-1. Mở Chrome và truy cập `chrome://extensions/`.
-2. Bật công tắc **Chế độ dành cho nhà phát triển (Developer mode)** ở góc trên bên phải.
-3. Bấm **Tải tiện ích đã giải nén (Load unpacked)** → chọn thư mục **`extension/`**.
+1. Tải (hoặc clone) kho này về máy: `https://github.com/vietnmf8/zip`.
+2. Mở Chrome và truy cập `chrome://extensions/`.
+3. Bật công tắc **Chế độ dành cho nhà phát triển (Developer mode)** ở góc trên bên phải.
+4. Bấm **Tải tiện ích đã giải nén (Load unpacked)** → chọn thư mục **`extension/`**.
+5. Vào Google Drive, **chọn** hoặc **mở preview** bất kỳ file `.zip` nào → bấm nút **`▶ Mở xem Story / HTML`** ở góc dưới bên phải (hoặc **chuột phải** → **`▶ Mở xem Story / HTML từ ZIP`**) là mở thẳng `story.html` / `index.html` sang tab mới!
 
-### Bước 3: Mở file ZIP trên Google Drive
-1. Vào Google Drive, **chọn** hoặc **mở preview** bất kỳ file `.zip` nào (Storyline / Rise / SCORM).
-2. Bấm nút **`▶ Mở xem Story / HTML`** hiện ở góc dưới bên phải (hoặc **chuột phải** vào file `.zip` → chọn **`▶ Mở xem Story / HTML từ ZIP`**).
-3. Extension tự mở tab mới và phát thẳng `story.html` / `index.html` toàn màn hình!
-   - Góc trên bên phải có nút `⋮` mờ (di chuột vào mới rõ) để đổi file HTML khác (ví dụ chuyển sang `index_lms.html`), tải lại bản mới từ Drive hoặc mở file `.zip` từ máy tính.
+> **Lưu ý bảo mật:** Trang `https://vietnmf8.github.io/zip/` chỉ chứa 7 file vỏ giao diện tĩnh. Toàn bộ file ZIP được truyền nội bộ trong Chrome từ Extension sang bộ nhớ OPFS cục bộ trên máy người dùng — **0 byte dữ liệu khóa học rời khỏi máy của bạn**.
 
 ---
 
-## Triển khai 1 lần cho cả team (không cần bật `start-viewer.bat`)
+## Phát triển / test cục bộ (tùy chọn)
 
-Để bạn và đồng nghiệp **chỉ cần cài duy nhất thư mục `extension/`** mà không bao giờ phải chạy `start-viewer.bat`:
-
-1. Đưa thư mục **`viewer/`** (chỉ 7 file tĩnh nhỏ) lên một host HTTPS miễn phí bất kỳ:
-   - **Cloudflare Pages (nhanh nhất ~10 giây):** Vào [dash.cloudflare.com](https://dash.cloudflare.com) → *Workers & Pages* → *Create* → *Pages* → *Direct Upload* → kéo thả thư mục `viewer/` → lấy URL dạng `https://drive-story-viewer.pages.dev/`.
-   - **Netlify Drop:** Kéo thả thư mục `viewer/` vào [app.netlify.com/drop](https://app.netlify.com/drop) → lấy URL dạng `https://....netlify.app/`.
-   - **GitHub Pages:** Đẩy thư mục `viewer/` lên repo GitHub Pages → lấy URL dạng `https://<org>.github.io/<repo>/`.
-2. Mở file `extension/config.js` và thay dòng `DEFAULT_VIEWER_URL` bằng URL HTTPS vừa tạo (hoặc bấm icon Extension trên Chrome → dán URL vào ô **URL trang Viewer** → bấm **Lưu**).
-3. Gửi thư mục `extension/` cho đồng nghiệp → họ chỉ cần **Load unpacked** 1 lần trên Chrome là dùng ngay!
-
-> **Lưu ý bảo mật:** Host HTTPS chỉ chứa 7 file vỏ giao diện tĩnh. Khi xem khóa học, toàn bộ file ZIP được truyền nội bộ trong Chrome từ Extension sang bộ nhớ OPFS trên máy người dùng — **không có dữ liệu khóa học nào được gửi lên host HTTPS**.
+Nếu muốn chỉnh sửa và test Viewer ở máy cục bộ:
+1. Chạy `start-viewer.bat` (mở tại `http://127.0.0.1:4173/`).
+2. Bấm icon Extension trên Chrome → nhập `http://127.0.0.1:4173/` → bấm **Lưu**.
 
 ---
 

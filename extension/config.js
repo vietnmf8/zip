@@ -1,7 +1,5 @@
-// Single place to set the team-wide static HTTPS Viewer URL after deploying viewer/
-// (e.g. 'https://your-org.github.io/drive-story-viewer/' or 'https://your-site.pages.dev/').
-// Defaults to local server for instant local testing via start-viewer.bat.
-export const DEFAULT_VIEWER_URL = 'http://127.0.0.1:4173/';
+// Team-wide static HTTPS Viewer URL deployed on GitHub Pages (100% client-side, zero upload).
+export const DEFAULT_VIEWER_URL = 'https://vietnmf8.github.io/zip/';
 
 export function normalizeViewerUrl(raw) {
   const input = String(raw || '').trim();
