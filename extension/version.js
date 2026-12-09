@@ -27,11 +27,8 @@ export function isNewerVersion(remoteVersion, localVersion) {
   return compareVersions(remoteVersion, localVersion) > 0;
 }
 
-export async function fetchLatestVersionInfo(viewerBaseUrl) {
-  const url = viewerBaseUrl
-    ? new URL('version.json', viewerBaseUrl).href
-    : VERSION_CHECK_URL;
-  const res = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store' });
+export async function fetchLatestVersionInfo() {
+  const res = await fetch(`${VERSION_CHECK_URL}?t=${Date.now()}`, { cache: 'no-store' });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
   }

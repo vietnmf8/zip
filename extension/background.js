@@ -29,8 +29,7 @@ function registerContextMenu() {
 async function checkForUpdate() {
   const localVersion = chrome.runtime.getManifest().version;
   try {
-    const viewerBase = await getConfiguredViewerUrl();
-    const remote = await fetchLatestVersionInfo(viewerBase);
+    const remote = await fetchLatestVersionInfo();
     const hasUpdate = isNewerVersion(remote.version, localVersion);
 
     if (hasUpdate) {
