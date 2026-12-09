@@ -11,7 +11,7 @@ import {
 } from './zip-reader.js';
 import { getZipFile, getOrCreateExtractedFile, sanitizeKey } from './storage.js';
 
-const SHELL_CACHE = 'dsv-shell-v4';
+const SHELL_CACHE = 'dsv-shell-v5';
 const MAX_SW_MEMORY_ZIPS = 5;
 const SHELL_ASSETS = [
   './',
@@ -23,6 +23,17 @@ const SHELL_ASSETS = [
   './scorm-mock.js',
   './cache-check.js',
 ];
+
+const SHELL_PATH_SET = new Set([
+  '',
+  'index.html',
+  'styles.css',
+  'viewer.js',
+  'zip-reader.js',
+  'storage.js',
+  'scorm-mock.js',
+  'cache-check.js',
+]);
 
 // In-memory index cache (key -> { file, entries, lowerMap })
 const zipCache = new Map();
@@ -207,18 +218,47 @@ self.addEventListener('fetch', (event) => {
     }
   }
 
-  // Network-first with offline cache fallback for viewer shell files
+  // Cache-first (Stale-While-Revalidate) for viewer shell files so opening a tab is instant (~5ms)
+  // even when GitHub Pages is slow or temporarily unreachable.
+  // Never intercept version.json or DriveStoryViewer-Team.zip.
   if (event.request.method === 'GET' && url.pathname.startsWith(scopePath)) {
+    const relPath = url.pathname.slice(scopePath.length);
+    const isNavigate = event.request.mode === 'navigate';
+    if (!isNavigate && !SHELL_PATH_SET.has(relPath)) {
+      return;
+    }
+
+    const cacheKeyUrl = isNavigate
+      ? new URL('index.html', self.registration.scope).href
+      : `${url.origin}${url.pathname}`;
+
     event.respondWith(
-      fetch(event.request)
-        .then((res) => {
-          if (res.ok && res.type === 'basic') {
-            const clone = res.clone();
-            caches.open(SHELL_CACHE).then((c) => c.put(event.request, clone)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match(event.request)),
+      caches.open(SHELL_CACHE).then(async (cache) => {
+        const cached =
+          (await cache.match(cacheKeyUrl)) ||
+          (isNavigate ? await cache.match(self.registration.scope) : null);
+
+        const networkUpdate = fetch(cacheKeyUrl, { cache: 'no-cache' })
+          .then((res) => {
+            if (res && res.ok && res.type === 'basic') {
+              cache.put(cacheKeyUrl, res.clone()).catch(() => {});
+            }
+            return res;
+          })
+          .catch(() => null);
+
+        if (cached) {
+          event.waitUntil(networkUpdate);
+          return cached;
+        }
+
+        const fresh = await networkUpdate;
+        if (fresh) return fresh;
+        return new Response('Không thể tải giao diện Viewer. Hãy kiểm tra mạng rồi tải lại trang.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      }),
     );
   }
 });
