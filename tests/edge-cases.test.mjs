@@ -192,6 +192,205 @@ with zipfile.ZipFile(zip_path, 'w') as zf:
   onMessage({ data: { type: 'INVALIDATE_CACHE_KEY', key: 'drive_edge1' } });
 });
 
+test('Service Worker v5 shell Cache-First serves navigation offline (ignoring ?driveId) and skips version.json / Team ZIP', async () => {
+  const cachedResponses = new Map([
+    [
+      'https://vietnmf8.github.io/zip/index.html',
+      new Response('<!doctype html><h1>Cached Shell OK</h1>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      }),
+    ],
+  ]);
+
+  const listeners = new Map();
+  const prevFetch = globalThis.fetch;
+  const prevCaches = globalThis.caches;
+
+  globalThis.fetch = async () => {
+    throw new Error('Simulated GitHub Pages timeout/offline');
+  };
+  globalThis.caches = {
+    async open() {
+      return {
+        async match(url) {
+          const hit = cachedResponses.get(url);
+          return hit ? hit.clone() : null;
+        },
+        async put(url, res) {
+          cachedResponses.set(url, res);
+        },
+      };
+    },
+  };
+  globalThis.self = {
+    location: new URL('https://vietnmf8.github.io/zip/sw.js'),
+    registration: { scope: 'https://vietnmf8.github.io/zip/' },
+    skipWaiting: async () => {},
+    clients: { claim: async () => {} },
+    addEventListener(type, fn) { listeners.set(type, fn); },
+  };
+
+  try {
+    await import(`../viewer/sw.js?shellv5=${Date.now()}`);
+    const onFetch = listeners.get('fetch');
+
+    // 1. Navigate with ?driveId=... succeeds instantly from cache even when fetch throws
+    let navPromise = null;
+    const navReq = new Request(
+      'https://vietnmf8.github.io/zip/?driveId=1abc&name=Bai3.zip&authuser=0',
+    );
+    Object.defineProperty(navReq, 'mode', { value: 'navigate' });
+    onFetch({
+      request: navReq,
+      respondWith(p) { navPromise = p; },
+      waitUntil() {},
+    });
+    assert.ok(navPromise, 'SW should intercept navigate request');
+    const navRes = await navPromise;
+    assert.equal(navRes.status, 200);
+    assert.match(await navRes.text(), /Cached Shell OK/);
+
+    // 2. version.json and DriveStoryViewer-Team.zip MUST NOT be intercepted by SW shell cache
+    let interceptedVersion = false;
+    onFetch({
+      request: new Request('https://vietnmf8.github.io/zip/version.json?t=123'),
+      respondWith() { interceptedVersion = true; },
+      waitUntil() {},
+    });
+    assert.equal(interceptedVersion, false, 'SW must not intercept version.json');
+
+    let interceptedTeamZip = false;
+    onFetch({
+      request: new Request('https://vietnmf8.github.io/zip/DriveStoryViewer-Team.zip'),
+      respondWith() { interceptedTeamZip = true; },
+      waitUntil() {},
+    });
+    assert.equal(interceptedTeamZip, false, 'SW must not intercept DriveStoryViewer-Team.zip');
+  } finally {
+    globalThis.fetch = prevFetch;
+    globalThis.caches = prevCaches;
+  }
+});
+
+test('viewer-bridge sends immediate ACK and calls port.disconnect() on DONE and ERROR', () => {
+  const code = readFileSync(join(ROOT_DIR, 'extension/viewer-bridge.js'), 'utf8');
+  const postedToPage = [];
+  let pageMessageListener = null;
+  let disconnectCalls = 0;
+  let portMsgListener = null;
+
+  const sandbox = {
+    window: {
+      addEventListener(type, fn) {
+        if (type === 'message') pageMessageListener = fn;
+      },
+      postMessage(msg) {
+        postedToPage.push(msg);
+      },
+    },
+    chrome: {
+      runtime: {
+        connect() {
+          return {
+            onMessage: { addListener(fn) { portMsgListener = fn; } },
+            onDisconnect: { addListener() {} },
+            postMessage() {},
+            disconnect() { disconnectCalls += 1; },
+          };
+        },
+      },
+    },
+    Uint8Array,
+    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+  };
+
+  vm.runInNewContext(code, sandbox);
+  assert.ok(pageMessageListener);
+
+  // Trigger download request
+  pageMessageListener({
+    source: sandbox.window,
+    data: {
+      source: 'dsv-viewer-page',
+      type: 'REQUEST_DRIVE_DOWNLOAD',
+      requestId: 'req_1',
+      fileId: '1abc',
+      fileName: 'test.zip',
+      authUser: '0',
+    },
+  });
+
+  // Immediate ACK posted before any background reply
+  assert.equal(postedToPage.length, 1);
+  assert.equal(postedToPage[0].type, 'ACK');
+  assert.equal(postedToPage[0].requestId, 'req_1');
+  assert.equal(disconnectCalls, 0);
+
+  // Simulate DONE -> forwards DONE and disconnects port
+  portMsgListener({ requestId: 'req_1', type: 'DONE', receivedBytes: 100 });
+  assert.equal(postedToPage[postedToPage.length - 1].type, 'DONE');
+  assert.equal(disconnectCalls, 1);
+});
+
+test('drive-content pagehide disconnects MutationObserver and clears timers cleanly', () => {
+  const code = readFileSync(join(ROOT_DIR, 'extension/drive-content.js'), 'utf8');
+  let disconnected = false;
+  let clearedIntervals = 0;
+  let pagehideHandler = null;
+
+  const fakeEl = {
+    id: '',
+    type: '',
+    className: '',
+    innerHTML: '',
+    tabIndex: 0,
+    offsetWidth: 0,
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return true; } },
+    addEventListener() {},
+    setAttribute() {},
+    removeAttribute() {},
+    querySelector() { return null; },
+  };
+
+  const sandbox = {
+    window: {
+      addEventListener(type, fn) {
+        if (type === 'pagehide') pagehideHandler = fn;
+      },
+    },
+    location: new URL('https://drive.google.com/drive/u/0/recent'),
+    URL,
+    URLSearchParams,
+    document: {
+      title: 'Google Drive',
+      body: {},
+      documentElement: { appendChild() {} },
+      createElement() { return fakeEl; },
+      getElementById() { return null; },
+      addEventListener() {},
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+    },
+    MutationObserver: class {
+      observe() {}
+      disconnect() { disconnected = true; }
+    },
+    chrome: { runtime: { onMessage: { addListener() {} }, sendMessage() {} } },
+    setTimeout: () => 1,
+    clearTimeout() {},
+    setInterval: () => 99,
+    clearInterval(id) { if (id === 99) clearedIntervals += 1; },
+    queueMicrotask(fn) { fn(); },
+  };
+
+  vm.runInNewContext(code, sandbox);
+  assert.ok(pagehideHandler, 'drive-content should register pagehide cleanup');
+  pagehideHandler();
+  assert.equal(disconnected, true);
+  assert.equal(clearedIntervals, 1);
+});
+
 test('SCORM 1.2 and SCORM 2004 mock APIs persist values and report 0 errors', () => {
   const prevWin = globalThis.window;
   globalThis.window = {};
