@@ -142,6 +142,54 @@ test('extractZipInfoFromElement detects ZIP without .zip suffix via Vietnamese r
   assert.equal(info.fileName, 'Bài 6 - Giao tiếp khách hàng');
 });
 
+test('extractZipInfoFromElement detects real Google Drive Vietnamese child label "Tệp lưu trữ nén"', () => {
+  const h = loadDriveHelpers();
+  const childLabelDiv = {
+    tagName: 'DIV',
+    textContent:
+      'Bài 6 - Một số câu giao tiếp cơ bản để cán bộ ngân hàng giao tiếp với khách hàng Điếc/khiếm thính',
+    getAttribute(attr) {
+      if (attr === 'aria-label') {
+        return 'Bài 6 - Một số câu giao tiếp cơ bản để cán bộ ngân hàng giao tiếp với khách hàng Điếc/khiếm thính Tệp lưu trữ nén Đã chia sẻ';
+      }
+      return null;
+    },
+  };
+  const ownerImg = {
+    tagName: 'IMG',
+    getAttribute(attr) {
+      if (attr === 'src') return 'https://lh3.googleusercontent.com/a/avatar=s24-k-mo';
+      if (attr === 'alt') return 'Người sở hữu: tôi';
+      return null;
+    },
+  };
+  const row = {
+    innerText:
+      'Bài 6 - Một số câu giao tiếp cơ bản để cán bộ ngân hàng giao tiếp với khách hàng Điếc/khiếm thính\n16:32\ntôi\n52,5 MB',
+    textContent:
+      'Bài 6 - Một số câu giao tiếp cơ bản để cán bộ ngân hàng giao tiếp với khách hàng Điếc/khiếm thính',
+    getAttribute(attr) {
+      if (attr === 'data-id') return '19fwYQsKvklyDkh3DbBL6K0O9Wv2OVF0C';
+      return null;
+    },
+    closest(sel) {
+      return sel === '[data-id]' ? row : null;
+    },
+    querySelectorAll(sel) {
+      if (sel.includes('img') && !sel.includes('[aria-label]')) return [ownerImg];
+      return [childLabelDiv, ownerImg];
+    },
+  };
+
+  const info = h.extractZipInfoFromElement(row);
+  assert.ok(info, 'Should detect ZIP via child aria-label "Tệp lưu trữ nén"');
+  assert.equal(info.fileId, '19fwYQsKvklyDkh3DbBL6K0O9Wv2OVF0C');
+  assert.equal(
+    info.fileName,
+    'Bài 6 - Một số câu giao tiếp cơ bản để cán bộ ngân hàng giao tiếp với khách hàng Điếc/khiếm thính',
+  );
+});
+
 test('extractZipInfoFromElement ignores PDF, Google Docs, Sheets, and folders', () => {
   const h = loadDriveHelpers();
   const pdfRow = makeMockRow({

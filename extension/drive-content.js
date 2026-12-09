@@ -14,10 +14,14 @@
 
   const ARCHIVE_SRC_RE =
     /(?:\/type\/application\/(?:x-)?zip|x-zip-compressed|\/archive(?:[._/-]|$)|_archive[._-])/i;
-  const ARCHIVE_LABEL_RE =
-    /(?:tệp\s*nén|tệp\s*lưu\s*trữ|kho\s*lưu\s*trữ|compressed\s*archive|\bzip\b|\barchive\b)/i;
+  const ARCHIVE_ICON_LABEL_RE =
+    /(?:tệp\s*lưu\s*trữ\s*nén|tệp\s*nén|tệp\s*lưu\s*trữ|kho\s*lưu\s*trữ|thư\s*mục\s*nén|compressed\s*archive|compressed\s*\(zipped\)|zip\s*archive|\bzip\b|\barchive\b)/i;
+  const ARCHIVE_TEXT_LABEL_RE =
+    /(?:tệp\s*lưu\s*trữ\s*nén|tệp\s*nén|tệp\s*lưu\s*trữ|kho\s*lưu\s*trữ|thư\s*mục\s*nén|compressed\s*archive|compressed\s*\(zipped\)|zip\s*archive|\s(?:zip|archive)(?:\s+(?:shared|đã chia sẻ))?$)/i;
   const GENERIC_TYPE_LABEL_RE =
-    /^(?:tệp\s*nén|tệp\s*lưu\s*trữ|kho\s*lưu\s*trữ|compressed\s*archive|archive|zip|đã chia sẻ|shared|thêm tác vụ|more actions)$/i;
+    /^(?:tệp\s*lưu\s*trữ\s*nén|tệp\s*nén|tệp\s*lưu\s*trữ|kho\s*lưu\s*trữ|compressed\s*archive|archive|zip|đã chia sẻ|shared|thêm tác vụ|more actions|thao tác khác.*)$/i;
+  const TRAILING_DRIVE_META_RE =
+    /\s+(?:tệp\s*lưu\s*trữ\s*nén|tệp\s*nén|tệp\s*lưu\s*trữ|compressed\s*archive|đã\s*chia\s*sẻ|shared)\b.*$/i;
 
   function getAuthUser() {
     const m = location.pathname.match(/\/u\/(\d+)(?:\/|$)/);
@@ -59,10 +63,13 @@
     if (/zip|archive/i.test(mime)) return true;
 
     const rowAria = container.getAttribute?.('aria-label') || '';
-    if (ARCHIVE_LABEL_RE.test(rowAria)) return true;
+    if (ARCHIVE_TEXT_LABEL_RE.test(rowAria)) return true;
 
-    const imgs = container.querySelectorAll?.('img, svg, [role="img"], [data-mime-type]') || [];
-    for (const node of imgs) {
+    const nodes =
+      container.querySelectorAll?.(
+        'img, svg, [role="img"], [data-mime-type], [aria-label], [data-tooltip], [title]',
+      ) || [];
+    for (const node of nodes) {
       const src = node.getAttribute?.('src') || '';
       if (ARCHIVE_SRC_RE.test(src)) return true;
 
@@ -77,7 +84,12 @@
       ]
         .filter(Boolean)
         .join(' ');
-      if (label && ARCHIVE_LABEL_RE.test(label)) return true;
+      if (!label) continue;
+      const tag = (node.tagName || '').toUpperCase();
+      const isIconNode = tag === 'IMG' || tag === 'SVG' || node.getAttribute?.('role') === 'img';
+      if (isIconNode ? ARCHIVE_ICON_LABEL_RE.test(label) : ARCHIVE_TEXT_LABEL_RE.test(label)) {
+        return true;
+      }
     }
 
     return false;
@@ -88,7 +100,9 @@
 
     const nodes = row.querySelectorAll?.('[data-tooltip], [title]') || [];
     for (const node of nodes) {
-      const val = (node.getAttribute?.('data-tooltip') || node.getAttribute?.('title') || '').trim();
+      const val = (node.getAttribute?.('data-tooltip') || node.getAttribute?.('title') || '')
+        .replace(TRAILING_DRIVE_META_RE, '')
+        .trim();
       if (!val || val.length < 2) continue;
       if (GENERIC_TYPE_LABEL_RE.test(val)) continue;
       return val;
@@ -97,11 +111,13 @@
     const rawText = String(row.innerText || row.textContent || '');
     const firstLine = rawText
       .split(/\r?\n/)
-      .map((s) => s.trim())
+      .map((s) => s.replace(TRAILING_DRIVE_META_RE, '').trim())
       .find((s) => s.length > 0 && !GENERIC_TYPE_LABEL_RE.test(s));
     if (firstLine) return firstLine;
 
-    const rowAria = (row.getAttribute?.('aria-label') || '').trim();
+    const rowAria = (row.getAttribute?.('aria-label') || '')
+      .replace(TRAILING_DRIVE_META_RE, '')
+      .trim();
     return rowAria.slice(0, 120);
   }
 
