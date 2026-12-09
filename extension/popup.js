@@ -1,29 +1,94 @@
-import { fetchLatestVersionInfo, isNewerVersion } from './version.js';
+import { fetchLatestVersionInfo, isNewerVersion, getUpdateUiState } from './version.js';
 
 const versionPill = document.getElementById('version-pill');
 const updateBox = document.getElementById('update-box');
 const updateTitle = document.getElementById('update-title');
-const updateDesc = document.getElementById('update-desc');
+const updateNotes = document.getElementById('update-notes');
+const updateSteps = document.getElementById('update-steps');
+const warnNote = document.getElementById('warn-note');
 const btnReload = document.getElementById('btn-reload');
 const upToDateEl = document.getElementById('up-to-date');
 
-function renderUpdateInfo(info) {
-  if (!info || info.error) return;
-  if (info.hasUpdate && info.remoteVersion) {
-    updateTitle.textContent = `Có bản mới v${info.remoteVersion}`;
-    updateDesc.textContent = '';
-    if (info.notes) {
-      updateDesc.append(document.createTextNode(info.notes), document.createElement('br'));
-    }
-    const code = document.createElement('code');
-    code.textContent = 'Cap-nhat.bat';
-    updateDesc.append('Chạy ', code, ' rồi bấm nút bên dưới để áp dụng bản mới.');
-    updateBox.classList.remove('hidden');
-    upToDateEl.classList.add('hidden');
-  } else {
-    updateBox.classList.add('hidden');
-    upToDateEl.classList.remove('hidden');
+let currentLocalVersion = '';
+let latestRemoteInfo = null;
+let cachedLastReloadAttempt = '';
+let diskPollTimer = null;
+
+async function readDiskManifestVersion() {
+  try {
+    const res = await fetch(`${chrome.runtime.getURL('manifest.json')}?t=${Date.now()}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) return '';
+    const data = await res.json();
+    return String(data.version || '').trim();
+  } catch {
+    return '';
   }
+}
+
+async function renderState() {
+  const diskVersion = await readDiskManifestVersion();
+  const remoteVersion = latestRemoteInfo?.remoteVersion || '';
+  const ui = getUpdateUiState({
+    localVersion: currentLocalVersion,
+    diskVersion,
+    remoteVersion,
+    lastReloadAttemptVersion: cachedLastReloadAttempt,
+  });
+
+  if (ui.state === 'up-to-date') {
+    updateBox.classList.add('hidden');
+    updateBox.classList.remove('ready');
+    upToDateEl.classList.remove('hidden');
+    stopDiskPolling();
+    if (cachedLastReloadAttempt) {
+      cachedLastReloadAttempt = '';
+      chrome.storage.local.remove('lastReloadAttemptVersion').catch(() => {});
+    }
+    return;
+  }
+
+  upToDateEl.classList.add('hidden');
+  updateBox.classList.remove('hidden');
+
+  if (latestRemoteInfo?.notes) {
+    updateNotes.textContent = latestRemoteInfo.notes;
+    updateNotes.classList.remove('hidden');
+  } else {
+    updateNotes.classList.add('hidden');
+  }
+
+  if (ui.state === 'ready-to-reload') {
+    updateBox.classList.add('ready');
+    updateTitle.textContent = `✓ Bản v${ui.targetVersion} đã sẵn sàng!`;
+    updateSteps.classList.add('hidden');
+    warnNote.classList.add('hidden');
+    btnReload.textContent = `↻ Bấm để áp dụng v${ui.targetVersion} ngay`;
+    stopDiskPolling();
+    return;
+  }
+
+  // state === 'need-run-bat'
+  updateBox.classList.remove('ready');
+  updateTitle.textContent = `Có bản mới v${ui.targetVersion}`;
+  updateSteps.classList.remove('hidden');
+  warnNote.classList.toggle('hidden', !ui.warnNotUpdatedYet);
+  btnReload.textContent = '↻ Đã chạy xong? Tải lại Extension';
+  startDiskPolling();
+}
+
+function startDiskPolling() {
+  if (diskPollTimer) return;
+  diskPollTimer = setInterval(() => {
+    renderState();
+  }, 2000);
+}
+
+function stopDiskPolling() {
+  if (!diskPollTimer) return;
+  clearInterval(diskPollTimer);
+  diskPollTimer = null;
 }
 
 async function checkDirect(localVersion) {
@@ -48,18 +113,21 @@ async function checkDirect(localVersion) {
 }
 
 async function init() {
-  const localVer = chrome.runtime.getManifest().version;
-  versionPill.textContent = `v${localVer}`;
+  currentLocalVersion = chrome.runtime.getManifest().version;
+  versionPill.textContent = `v${currentLocalVersion}`;
 
-  const cached = await chrome.storage.local.get('updateInfo');
-  if (cached?.updateInfo) {
-    renderUpdateInfo(cached.updateInfo);
+  const stored = await chrome.storage.local.get(['updateInfo', 'lastReloadAttemptVersion']);
+  cachedLastReloadAttempt = stored?.lastReloadAttemptVersion || '';
+  if (stored?.updateInfo && !stored.updateInfo.error) {
+    latestRemoteInfo = stored.updateInfo;
+    await renderState();
   }
 
   try {
     const res = await chrome.runtime.sendMessage({ type: 'CHECK_FOR_UPDATE' });
     if (res?.ok && res.info && !res.info.error) {
-      renderUpdateInfo(res.info);
+      latestRemoteInfo = res.info;
+      await renderState();
       return;
     }
   } catch {
@@ -67,15 +135,18 @@ async function init() {
   }
 
   try {
-    const directInfo = await checkDirect(localVer);
-    renderUpdateInfo(directInfo);
+    latestRemoteInfo = await checkDirect(currentLocalVersion);
+    await renderState();
   } catch {
-    // Offline or unreachable; keep last known UI state
+    await renderState();
   }
 }
 
-btnReload.addEventListener('click', () => {
+btnReload.addEventListener('click', async () => {
+  await chrome.storage.local.set({ lastReloadAttemptVersion: currentLocalVersion }).catch(() => {});
   chrome.runtime.reload();
 });
+
+window.addEventListener('unload', stopDiskPolling);
 
 init();

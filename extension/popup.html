@@ -7,7 +7,7 @@
     <style>
       body {
         margin: 0;
-        width: 300px;
+        width: 310px;
         padding: 16px;
         background: #0f172a;
         color: #f8fafc;
@@ -49,37 +49,72 @@
         background: rgba(245, 158, 11, 0.12);
         border: 1px solid rgba(245, 158, 11, 0.42);
       }
+      .update-box.ready {
+        background: rgba(34, 197, 94, 0.12);
+        border-color: rgba(74, 222, 128, 0.5);
+      }
       .update-title {
         font-size: 12.5px;
         font-weight: 600;
         color: #fcd34d;
-        margin-bottom: 4px;
+        margin-bottom: 6px;
       }
-      .update-desc {
+      .update-box.ready .update-title {
+        color: #4ade80;
+      }
+      .update-notes {
         font-size: 11.5px;
         line-height: 1.45;
-        color: #e2e8f0;
-        margin-bottom: 10px;
+        color: #cbd5e1;
+        margin-bottom: 8px;
       }
-      .update-desc code {
-        background: rgba(15, 23, 42, 0.7);
+      .steps {
+        margin: 0 0 10px;
+        padding-left: 16px;
+        font-size: 11.5px;
+        line-height: 1.5;
+        color: #e2e8f0;
+      }
+      .steps code {
+        background: rgba(15, 23, 42, 0.75);
         padding: 1px 5px;
         border-radius: 4px;
         color: #fef3c7;
+      }
+      .warn-note {
+        margin: 0 0 9px;
+        padding: 6px 8px;
+        border-radius: 6px;
+        background: rgba(239, 68, 68, 0.15);
+        border: 1px solid rgba(248, 113, 113, 0.4);
+        color: #fecaca;
+        font-size: 11px;
+        line-height: 1.4;
       }
       .btn-reload {
         width: 100%;
         padding: 8px 12px;
         border-radius: 8px;
-        border: 1px solid rgba(252, 211, 77, 0.45);
-        background: rgba(245, 158, 11, 0.22);
-        color: #fef3c7;
-        font-size: 12.5px;
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        background: rgba(148, 163, 184, 0.14);
+        color: #cbd5e1;
+        font-size: 12px;
         font-weight: 600;
         cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
       }
       .btn-reload:hover {
-        background: rgba(245, 158, 11, 0.34);
+        background: rgba(148, 163, 184, 0.24);
+        color: #f8fafc;
+      }
+      .update-box.ready .btn-reload {
+        border-color: rgba(74, 222, 128, 0.6);
+        background: #16a34a;
+        color: #ffffff;
+        font-size: 12.5px;
+      }
+      .update-box.ready .btn-reload:hover {
+        background: #15803d;
       }
       .up-to-date {
         margin-top: 12px;
@@ -93,7 +128,7 @@
   <body>
     <div class="header">
       <h1>▶ Drive Story Viewer</h1>
-      <span id="version-pill" class="ver-pill">v1.0.5</span>
+      <span id="version-pill" class="ver-pill">v1.0.9</span>
     </div>
 
     <p>
@@ -103,10 +138,15 @@
 
     <div id="update-box" class="update-box hidden">
       <div id="update-title" class="update-title">Có phiên bản mới!</div>
-      <div id="update-desc" class="update-desc">
-        Chạy <code>Cap-nhat.bat</code> rồi bấm nút bên dưới để áp dụng bản mới.
+      <div id="update-notes" class="update-notes hidden"></div>
+      <ol id="update-steps" class="steps">
+        <li>Nháy đúp file <code>Cap-nhat.bat</code> trong thư mục cài đặt.</li>
+        <li>Bấm nút bên dưới để áp dụng bản mới.</li>
+      </ol>
+      <div id="warn-note" class="warn-note hidden">
+        Chưa thấy bản mới trên máy — bạn nhớ chạy <strong>Cap-nhat.bat</strong> trước rồi mới bấm Tải lại nhé!
       </div>
-      <button id="btn-reload" class="btn-reload" type="button">↻ Tải lại Extension</button>
+      <button id="btn-reload" class="btn-reload" type="button">↻ Đã chạy xong? Tải lại Extension</button>
     </div>
 
     <div id="up-to-date" class="up-to-date hidden">✓ Đã ở phiên bản mới nhất</div>
