@@ -7,7 +7,7 @@
     <style>
       body {
         margin: 0;
-        width: 320px;
+        width: 300px;
         padding: 16px;
         background: #0f172a;
         color: #f8fafc;
@@ -20,7 +20,7 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-bottom: 6px;
+        margin-bottom: 8px;
       }
       h1 {
         margin: 0;
@@ -37,17 +37,17 @@
         border-radius: 999px;
       }
       p {
-        margin: 0 0 12px;
+        margin: 0;
         font-size: 12.5px;
-        line-height: 1.45;
+        line-height: 1.5;
         color: #94a3b8;
       }
       .update-box {
-        margin-bottom: 12px;
-        padding: 10px 11px;
+        margin-top: 12px;
+        padding: 11px 12px;
         border-radius: 10px;
         background: rgba(245, 158, 11, 0.12);
-        border: 1px solid rgba(245, 158, 11, 0.4);
+        border: 1px solid rgba(245, 158, 11, 0.42);
       }
       .update-title {
         font-size: 12.5px;
@@ -57,168 +57,59 @@
       }
       .update-desc {
         font-size: 11.5px;
-        line-height: 1.4;
+        line-height: 1.45;
         color: #e2e8f0;
-        margin-bottom: 8px;
+        margin-bottom: 10px;
       }
-      .update-actions {
-        display: flex;
-        gap: 6px;
-      }
-      .btn {
-        width: 100%;
-        padding: 10px 14px;
-        border: 0;
-        border-radius: 9px;
-        background: #2563eb;
-        color: #fff;
-        font-size: 13px;
-        font-weight: 600;
-        cursor: pointer;
-      }
-      .btn:hover {
-        background: #1d4ed8;
-      }
-      .btn-sm {
-        flex: 1;
-        padding: 6px 9px;
-        border-radius: 7px;
-        border: 1px solid rgba(252, 211, 77, 0.4);
-        background: rgba(245, 158, 11, 0.2);
+      .update-desc code {
+        background: rgba(15, 23, 42, 0.7);
+        padding: 1px 5px;
+        border-radius: 4px;
         color: #fef3c7;
-        font-size: 11.5px;
+      }
+      .btn-reload {
+        width: 100%;
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: 1px solid rgba(252, 211, 77, 0.45);
+        background: rgba(245, 158, 11, 0.22);
+        color: #fef3c7;
+        font-size: 12.5px;
         font-weight: 600;
         cursor: pointer;
-        text-align: center;
-        text-decoration: none;
       }
-      .btn-sm:hover {
-        background: rgba(245, 158, 11, 0.32);
+      .btn-reload:hover {
+        background: rgba(245, 158, 11, 0.34);
       }
-      .divider {
-        height: 1px;
-        background: rgba(148, 163, 184, 0.2);
-        margin: 13px 0;
-      }
-      label {
-        display: block;
-        font-size: 11.5px;
-        color: #94a3b8;
-        margin-bottom: 6px;
-      }
-      .row {
-        display: flex;
-        gap: 6px;
-      }
-      input {
-        flex: 1;
-        min-width: 0;
-        padding: 7px 9px;
-        border-radius: 7px;
-        border: 1px solid rgba(148, 163, 184, 0.25);
-        background: #1e293b;
-        color: #f8fafc;
-        font-size: 12px;
-      }
-      .save-btn {
-        padding: 7px 11px;
-        border-radius: 7px;
-        border: 1px solid rgba(148, 163, 184, 0.25);
-        background: #1e293b;
-        color: #e2e8f0;
-        font-size: 12px;
-        cursor: pointer;
-      }
-      .save-btn:hover {
-        background: #334155;
-      }
-      .status {
-        margin-top: 7px;
-        font-size: 11.5px;
-        min-height: 15px;
-        color: #4ade80;
-      }
-      .status.err {
-        color: #f87171;
-      }
-      .footer {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        margin-top: 10px;
+      .up-to-date {
+        margin-top: 12px;
         padding-top: 10px;
         border-top: 1px solid rgba(148, 163, 184, 0.16);
-      }
-      .update-status {
         font-size: 11.5px;
-        color: #94a3b8;
-      }
-      .footer-btns {
-        display: flex;
-        gap: 6px;
-      }
-      .ghost-btn {
-        padding: 5px 8px;
-        border-radius: 6px;
-        border: 1px solid rgba(148, 163, 184, 0.25);
-        background: transparent;
-        color: #cbd5e1;
-        font-size: 11.5px;
-        cursor: pointer;
-      }
-      .ghost-btn:hover {
-        background: #1e293b;
-        color: #fff;
+        color: #4ade80;
       }
     </style>
   </head>
   <body>
     <div class="header">
       <h1>▶ Drive Story Viewer</h1>
-      <span id="version-pill" class="ver-pill">v1.0.3</span>
+      <span id="version-pill" class="ver-pill">v1.0.5</span>
     </div>
 
     <p>
-      Trên Google Drive, chọn file <strong>.zip</strong> (hoặc tệp nén) và bấm nút
-      <strong>Mở xem Story / HTML</strong> để mở ngay sang tab mới.
+      Trên Google Drive, chọn file <strong>.zip</strong> (hoặc tệp nén) rồi bấm nút
+      <strong>Mở xem Story / HTML</strong> để mở thẳng sang tab mới.
     </p>
 
     <div id="update-box" class="update-box hidden">
       <div id="update-title" class="update-title">Có phiên bản mới!</div>
       <div id="update-desc" class="update-desc">
-        Chạy file <code>cap-nhat.bat</code> (hoặc tải ZIP mới chép đè thư mục <code>extension/</code>), sau đó bấm <strong>Tải lại</strong>.
+        Chạy <code>cap-nhat.bat</code> rồi bấm nút bên dưới để áp dụng bản mới.
       </div>
-      <div class="update-actions">
-        <a id="btn-download-update" class="btn-sm" href="#" target="_blank" rel="noopener">
-          Tải bản mới (.zip)
-        </a>
-        <button id="btn-banner-reload" class="btn-sm" type="button">↻ Tải lại ngay</button>
-      </div>
+      <button id="btn-reload" class="btn-reload" type="button">↻ Tải lại Extension</button>
     </div>
 
-    <button id="btn-open-viewer" class="btn" type="button">📂 Mở file ZIP từ máy tính</button>
-
-    <div class="divider"></div>
-
-    <label for="viewer-url">URL trang Viewer (100% xử lý cục bộ)</label>
-    <div class="row">
-      <input id="viewer-url" type="url" placeholder="https://vietnmf8.github.io/zip/" />
-      <button id="btn-save" class="save-btn" type="button">Lưu</button>
-    </div>
-    <div id="status" class="status"></div>
-
-    <div class="footer">
-      <span id="update-status" class="update-status">Đang kiểm tra bản mới...</span>
-      <div class="footer-btns">
-        <button id="btn-check-update" class="ghost-btn" type="button" title="Kiểm tra phiên bản mới từ GitHub">
-          Kiểm tra
-        </button>
-        <button id="btn-reload-ext" class="ghost-btn" type="button" title="Tải lại Extension ngay sau khi chạy cap-nhat.bat">
-          ↻ Tải lại
-        </button>
-      </div>
-    </div>
+    <div id="up-to-date" class="up-to-date hidden">✓ Đã ở phiên bản mới nhất</div>
 
     <script type="module" src="./popup.js"></script>
   </body>

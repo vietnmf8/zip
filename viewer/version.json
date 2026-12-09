@@ -1,6 +1,6 @@
 {
-  "version": "1.0.4",
+  "version": "1.0.5",
   "downloadUrl": "https://github.com/vietnmf8/zip/archive/refs/heads/main.zip",
   "repoUrl": "https://github.com/vietnmf8/zip",
-  "notes": "Tinh chỉnh nhẹ giao diện nút mở file ZIP trong Popup."
+  "notes": "Tối giản giao diện Popup, bỏ các nút và thông tin thừa."
 }
