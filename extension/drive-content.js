@@ -376,34 +376,76 @@
     return fab;
   }
 
-  let fabShowRaf = null;
+  let isFabVisible = false;
+  let fabAnim = null;
+
+  function animateFab(fab, show) {
+    if (fabAnim) {
+      fabAnim.cancel();
+      fabAnim = null;
+    }
+    if (typeof fab.animate !== 'function') {
+      fab.classList.toggle('dsv-hidden', !show);
+      return;
+    }
+    if (show) {
+      fab.classList.remove('dsv-hidden');
+      fabAnim = fab.animate(
+        [
+          { opacity: 0, transform: 'translate3d(0, 72px, 0) scale(0.94)' },
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+        ],
+        { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
+      );
+      fabAnim.onfinish = () => {
+        if (fabAnim) {
+          fabAnim.cancel();
+          fabAnim = null;
+        }
+      };
+    } else {
+      fab.classList.add('dsv-hidden');
+      fabAnim = fab.animate(
+        [
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+          { opacity: 0, transform: 'translate3d(0, 72px, 0) scale(0.94)' },
+        ],
+        { duration: 240, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
+      );
+      fabAnim.onfinish = () => {
+        if (fabAnim) {
+          fabAnim.cancel();
+          fabAnim = null;
+        }
+      };
+    }
+  }
 
   function renderFab() {
     const fab = ensureFab();
-    if (fabShowRaf) {
-      cancelAnimationFrame(fabShowRaf);
-      fabShowRaf = null;
-    }
-    if (!activeZip?.fileId) {
-      fab.classList.add('dsv-hidden');
-      fab.setAttribute('aria-hidden', 'true');
+    const shouldShow = Boolean(activeZip?.fileId);
+
+    if (!shouldShow) {
       fab.tabIndex = -1;
+      if (isFabVisible) {
+        isFabVisible = false;
+        animateFab(fab, false);
+      } else {
+        fab.classList.add('dsv-hidden');
+      }
       return;
     }
+
     const sub = fab.querySelector('.dsv-fab-sub');
     if (sub) {
       sub.textContent = activeZip.fileName || 'File ZIP';
     }
     fab.title = `Mở xem trực tiếp: ${activeZip.fileName || activeZip.fileId}`;
-    fab.removeAttribute('aria-hidden');
     fab.tabIndex = 0;
-    if (fab.classList.contains('dsv-hidden')) {
-      fabShowRaf = requestAnimationFrame(() => {
-        fabShowRaf = null;
-        if (activeZip?.fileId) {
-          fab.classList.remove('dsv-hidden');
-        }
-      });
+
+    if (!isFabVisible) {
+      isFabVisible = true;
+      animateFab(fab, true);
     }
   }
 

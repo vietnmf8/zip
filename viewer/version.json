@@ -1,6 +1,6 @@
 {
-  "version": "1.0.11",
+  "version": "1.0.12",
   "downloadUrl": "https://vietnmf8.github.io/zip/DriveStoryViewer-Team.zip",
   "repoUrl": "https://github.com/vietnmf8/zip",
-  "notes": "Cải thiện hiệu ứng trượt lên/xuống mượt rõ ràng hơn cho nút Mở xem Story / HTML trên Google Drive."
+  "notes": "Chuyển hiệu ứng trượt lên/xuống sang Web Animations API (không bị CSS của Google Drive ghi đè)."
 }

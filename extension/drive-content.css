@@ -1,9 +1,9 @@
 #dsv-open-zip-fab.dsv-fab {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 2147483647;
-  display: inline-flex;
+  position: fixed !important;
+  right: 24px !important;
+  bottom: 24px !important;
+  z-index: 2147483647 !important;
+  display: inline-flex !important;
   align-items: center;
   gap: 10px;
   max-width: 340px;
@@ -19,10 +19,7 @@
   pointer-events: auto;
   transform: translate3d(0, 0, 0) scale(1);
   will-change: transform, opacity;
-  transition:
-    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.26s ease,
-    box-shadow 0.16s ease;
+  transition: transform 0.16s ease, box-shadow 0.16s ease !important;
 }
 
 #dsv-open-zip-fab.dsv-fab:not(.dsv-hidden):hover {
@@ -37,7 +34,7 @@
 #dsv-open-zip-fab.dsv-hidden {
   opacity: 0;
   pointer-events: none;
-  transform: translate3d(0, 96px, 0) scale(0.95);
+  transform: translate3d(0, 72px, 0) scale(0.94);
 }
 
 #dsv-open-zip-fab .dsv-fab-icon {
