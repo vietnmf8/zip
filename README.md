@@ -28,6 +28,10 @@ Trang Viewer tĩnh đã được triển khai sẵn tại **`https://vietnmf8.gi
 4. Bấm **Tải tiện ích đã giải nén (Load unpacked)** → chọn thư mục **`extension/`**.
 5. Vào Google Drive, **chọn** hoặc **mở preview** bất kỳ file `.zip` nào → bấm nút **`▶ Mở xem Story / HTML`** ở góc dưới bên phải (hoặc **chuột phải** → **`▶ Mở xem Story / HTML từ ZIP`**) là mở thẳng `story.html` / `index.html` sang tab mới!
 
+### Cách cập nhật bản mới cho đồng nghiệp (1-click, không cần biết code)
+1. Double-click file **`cap-nhat.bat`** (tự tải bản mới nhất từ GitHub và chép đè thư mục `extension/`).
+2. Vào `chrome://extensions/` → bấm nút **Tải lại (↻)** trên thẻ **Drive Story Viewer**, rồi bấm `F5` lại tab Google Drive.
+
 > **Lưu ý bảo mật:** Trang `https://vietnmf8.github.io/zip/` chỉ chứa 7 file vỏ giao diện tĩnh. Toàn bộ file ZIP được truyền nội bộ trong Chrome từ Extension sang bộ nhớ OPFS cục bộ trên máy người dùng — **0 byte dữ liệu khóa học rời khỏi máy của bạn**.
 
 ---
