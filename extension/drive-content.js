@@ -376,8 +376,14 @@
     return fab;
   }
 
+  let fabShowRaf = null;
+
   function renderFab() {
     const fab = ensureFab();
+    if (fabShowRaf) {
+      cancelAnimationFrame(fabShowRaf);
+      fabShowRaf = null;
+    }
     if (!activeZip?.fileId) {
       fab.classList.add('dsv-hidden');
       fab.setAttribute('aria-hidden', 'true');
@@ -391,7 +397,14 @@
     fab.title = `Mở xem trực tiếp: ${activeZip.fileName || activeZip.fileId}`;
     fab.removeAttribute('aria-hidden');
     fab.tabIndex = 0;
-    fab.classList.remove('dsv-hidden');
+    if (fab.classList.contains('dsv-hidden')) {
+      fabShowRaf = requestAnimationFrame(() => {
+        fabShowRaf = null;
+        if (activeZip?.fileId) {
+          fab.classList.remove('dsv-hidden');
+        }
+      });
+    }
   }
 
   function refreshActiveZip() {
@@ -462,5 +475,6 @@
     return false;
   });
 
+  ensureFab();
   scheduleRefresh(400);
 })();
