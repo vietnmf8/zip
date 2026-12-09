@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Drive Story Viewer</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- Full-screen stage for story.html / index.html -->
+    <iframe
+      id="stage"
+      class="stage hidden"
+      allow="autoplay; fullscreen; microphone; camera; clipboard-read; clipboard-write"
+      allowfullscreen
+    ></iframe>
+
+    <!-- Tiny unobtrusive corner menu button when playing -->
+    <div id="corner-controls" class="corner-controls hidden">
+      <button
+        id="menu-toggle"
+        class="corner-btn"
+        type="button"
+        title="Tùy chọn (đổi file HTML / tải lại)"
+        aria-label="Tùy chọn"
+      >
+        ⋮
+      </button>
+      <div id="menu-popover" class="menu-popover hidden">
+        <div id="menu-filename" class="menu-filename"></div>
+
+        <label id="entry-picker-wrap" class="menu-field hidden">
+          <span>File HTML</span>
+          <select id="entry-select"></select>
+        </label>
+
+        <div class="menu-actions">
+          <button id="btn-reload-drive" class="menu-action hidden" type="button">
+            ↻ Tải lại từ Drive
+          </button>
+          <button id="btn-open-local" class="menu-action" type="button">
+            📂 Mở file ZIP từ máy
+          </button>
+          <button id="btn-home" class="menu-action" type="button">
+            ☰ Danh sách đã mở
+          </button>
+          <button id="btn-clear-cache" class="menu-action danger" type="button">
+            ✕ Xóa cache tạm
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Centered overlay: loading / error / local dropzone -->
+    <main id="overlay" class="overlay">
+      <!-- Loading / Progress Card -->
+      <section id="loading-card" class="card hidden">
+        <div class="spinner" aria-hidden="true"></div>
+        <h1 id="loading-title" class="card-title">Đang chuẩn bị...</h1>
+        <p id="loading-subtitle" class="card-subtitle"></p>
+        <div class="progress-track">
+          <div id="progress-fill" class="progress-fill"></div>
+        </div>
+        <div id="progress-meta" class="progress-meta"></div>
+      </section>
+
+      <!-- Error Card -->
+      <section id="error-card" class="card hidden">
+        <div class="error-badge" aria-hidden="true">!</div>
+        <h1 class="card-title">Không thể mở tệp ZIP</h1>
+        <p id="error-message" class="card-subtitle"></p>
+        <div class="btn-row">
+          <button id="btn-retry" class="btn primary hidden" type="button">Thử lại</button>
+          <a
+            id="btn-open-drive-link"
+            class="btn secondary hidden"
+            href="#"
+            target="_blank"
+            rel="noopener"
+          >
+            Mở trên Drive
+          </a>
+          <button id="btn-error-local" class="btn secondary" type="button">Chọn ZIP từ máy</button>
+        </div>
+      </section>
+
+      <!-- Minimal Local Dropzone Card -->
+      <section id="drop-card" class="card drop-card">
+        <div id="dropzone" class="dropzone" tabindex="0" role="button">
+          <div class="drop-icon" aria-hidden="true">▶</div>
+          <h1 class="card-title">Drive Story Viewer</h1>
+          <p class="card-subtitle">
+            Kéo thả file <code>.zip</code> vào đây hoặc bấm để chọn từ máy tính.<br />
+            Mọi dữ liệu xử lý 100% cục bộ trên trình duyệt của bạn.
+          </p>
+          <button id="btn-pick-file" class="btn primary" type="button">Chọn file ZIP</button>
+        </div>
+
+        <div id="recent-section" class="recent-section hidden">
+          <div class="recent-header">
+            <span>Mở gần đây (cache cục bộ)</span>
+            <button id="btn-recent-clear" class="text-btn" type="button">Xóa tất cả</button>
+          </div>
+          <ul id="recent-list" class="recent-list"></ul>
+        </div>
+      </section>
+    </main>
+
+    <input id="file-input" type="file" accept=".zip,application/zip" class="hidden" />
+    <script type="module" src="./viewer.js"></script>
+  </body>
+</html>
