@@ -7,10 +7,12 @@
   window.__DSV_DRIVE_CONTENT_INSTALLED__ = true;
 
   const FAB_ID = 'dsv-open-zip-fab';
-  let activeZip = null; // { fileId, fileName, authUser }
+  const MENU_ITEM_ID = 'dsv-drive-menu-item';
+  let activeZip = null; // { fileId, fileName, authUser, driveHint }
   let lastClickedZip = null;
   let lastClickedAnyFile = null;
   let refreshTimer = null;
+  const menuSyncTimers = new Set();
 
   const ARCHIVE_SRC_RE =
     /(?:\/type\/application\/(?:x-)?zip|x-zip-compressed|\/archive(?:[._/-]|$)|_archive[._-])/i;
@@ -449,6 +451,154 @@
     }
   }
 
+  function openZipInViewer(target) {
+    if (!target?.fileId) return;
+    chrome.runtime.sendMessage({
+      type: 'OPEN_DRIVE_ZIP',
+      fileId: target.fileId,
+      fileName: target.fileName || '',
+      authUser: target.authUser || getAuthUser(),
+      driveHint: target.driveHint || '',
+    });
+  }
+
+  function isElementVisible(node) {
+    if (!node) return false;
+    if (node.getAttribute?.('aria-hidden') === 'true') return false;
+    if (node.style?.display === 'none' || node.style?.visibility === 'hidden') return false;
+    if (typeof node.getBoundingClientRect === 'function') {
+      const rect = node.getBoundingClientRect();
+      if (rect.width < 80 || rect.height < 60) return false;
+    }
+    return true;
+  }
+
+  function isDriveFileActionMenu(menuEl) {
+    if (!isElementVisible(menuEl)) return false;
+    const items = Array.from(menuEl.querySelectorAll?.('[role="menuitem"]') || []).filter(
+      (n) => n.id !== MENU_ITEM_ID,
+    );
+    if (items.length < 3) return false;
+
+    let hasDownload = false;
+    let hasFileAction = false;
+    for (const item of items) {
+      const txt = String(item.textContent || item.getAttribute?.('aria-label') || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!txt) continue;
+      if (/\b(?:tải xuống|download)\b/i.test(txt)) hasDownload = true;
+      if (/\b(?:đổi tên|rename|tạo bản sao|make a copy|thông tin về tệp|file information|mở bằng|open with)\b/i.test(txt)) {
+        hasFileAction = true;
+      }
+      if (hasDownload && hasFileAction) return true;
+    }
+    return false;
+  }
+
+  function closeDriveContextMenu() {
+    try {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }),
+      );
+    } catch {
+      // ignore in test environments without KeyboardEvent
+    }
+  }
+
+  function createDriveMenuItem() {
+    const item = document.createElement('div');
+    item.id = MENU_ITEM_ID;
+    item.className = 'dsv-menu-item';
+    item.setAttribute('role', 'menuitem');
+    item.tabIndex = 0;
+    item.innerHTML = `
+      <span class="dsv-menu-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/>
+        </svg>
+      </span>
+      <span class="dsv-menu-label">Mở xem Story / HTML</span>
+      <span class="dsv-menu-badge">ZIP</span>
+    `;
+
+    const triggerOpen = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const target = item._dsvTarget || activeZip || lastClickedZip;
+      closeDriveContextMenu();
+      openZipInViewer(target);
+    };
+
+    // Prevent Google Drive's global pointerdown/mousedown listeners from closing the menu before click fires
+    item.addEventListener('pointerdown', (e) => e.stopPropagation());
+    item.addEventListener('mousedown', (e) => e.stopPropagation());
+    item.addEventListener('click', triggerOpen);
+    item.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        triggerOpen(e);
+      }
+    });
+    return item;
+  }
+
+  function removeDriveMenuItem() {
+    const existing = document.getElementById(MENU_ITEM_ID);
+    if (existing) {
+      existing.remove();
+    }
+  }
+
+  function syncDriveContextMenu(zipOverride) {
+    const targetZip = zipOverride !== undefined ? zipOverride : activeZip;
+    if (!targetZip?.fileId) {
+      removeDriveMenuItem();
+      return false;
+    }
+
+    const menus = document.querySelectorAll('[role="menu"]');
+    let targetMenu = null;
+    for (const m of menus) {
+      if (isDriveFileActionMenu(m)) {
+        targetMenu = m;
+        break;
+      }
+    }
+
+    if (!targetMenu) {
+      return false;
+    }
+
+    const firstNativeItem = Array.from(targetMenu.querySelectorAll('[role="menuitem"]')).find(
+      (n) => n.id !== MENU_ITEM_ID,
+    );
+    if (!firstNativeItem || !firstNativeItem.parentNode) {
+      return false;
+    }
+
+    let menuItem = document.getElementById(MENU_ITEM_ID);
+    if (!menuItem) {
+      menuItem = createDriveMenuItem();
+    }
+    menuItem._dsvTarget = targetZip;
+    menuItem.title = `Mở xem trực tiếp: ${targetZip.fileName || targetZip.fileId}`;
+
+    if (menuItem.parentNode !== firstNativeItem.parentNode || menuItem.nextSibling !== firstNativeItem) {
+      firstNativeItem.parentNode.insertBefore(menuItem, firstNativeItem);
+    }
+    return true;
+  }
+
+  function scheduleMenuSyncBurst() {
+    for (const delay of [0, 45, 130]) {
+      const t = setTimeout(() => {
+        menuSyncTimers.delete(t);
+        syncDriveContextMenu();
+      }, delay);
+      menuSyncTimers.add(t);
+    }
+  }
+
   let refreshDueAt = 0;
 
   function refreshActiveZip() {
@@ -457,6 +607,7 @@
     refreshDueAt = 0;
     activeZip = detectPreviewOverlayZip() || detectSelectedRowZip();
     renderFab();
+    syncDriveContextMenu();
   }
 
   function scheduleRefresh(delay = 140) {
@@ -469,7 +620,7 @@
   }
 
   function recordPointerTarget(event) {
-    if (event.target?.closest?.(`#${FAB_ID}`)) return;
+    if (event.target?.closest?.(`#${FAB_ID}, #${MENU_ITEM_ID}`)) return;
     const anyFile = extractAnyFileInfoFromElement(event.target);
     if (anyFile) {
       lastClickedAnyFile = anyFile;
@@ -483,13 +634,21 @@
       // Clicked another non-ZIP file/folder row -> slide down immediately (0 ms)
       activeZip = null;
       renderFab();
+      removeDriveMenuItem();
     } else {
       scheduleRefresh(16);
+    }
+
+    if (
+      event.type === 'contextmenu' ||
+      event.target?.closest?.('[aria-label*="Thao tác khác"], [aria-label*="More actions"], [data-tooltip*="Thao tác khác"], [data-tooltip*="More actions"]')
+    ) {
+      scheduleMenuSyncBurst();
     }
   }
 
   function handleClickOutside(event) {
-    if (event.target?.closest?.(`#${FAB_ID}`)) return;
+    if (event.target?.closest?.(`#${FAB_ID}, #${MENU_ITEM_ID}`)) return;
     if (extractZipInfoFromElement(event.target)) return;
     // Drive clears selection on click/pointerup -> refresh on next microtask (0 ms)
     queueMicrotask(refreshActiveZip);
@@ -502,6 +661,8 @@
       extractDisplayNameFromRow,
       extractZipInfoFromElement,
       extractAnyFileInfoFromElement,
+      isDriveFileActionMenu,
+      syncDriveContextMenu,
     };
     return;
   }
@@ -513,12 +674,19 @@
   document.addEventListener('keyup', () => scheduleRefresh(40), true);
 
   const observer = new MutationObserver((mutations) => {
+    let sawChildAdd = false;
     for (const m of mutations) {
       if (m.type === 'attributes') {
         // Drive immediately toggled aria-selected / data-selected -> react instantaneously (0 ms)
         refreshActiveZip();
         return;
       }
+      if (m.type === 'childList' && m.addedNodes?.length > 0) {
+        sawChildAdd = true;
+      }
+    }
+    if (sawChildAdd) {
+      syncDriveContextMenu();
     }
     scheduleRefresh(120);
   });
@@ -542,6 +710,10 @@
     observer.disconnect();
     clearInterval(urlPollTimer);
     clearTimeout(refreshTimer);
+    for (const t of menuSyncTimers) {
+      clearTimeout(t);
+    }
+    menuSyncTimers.clear();
     if (fabAnim) {
       fabAnim.cancel();
       fabAnim = null;
