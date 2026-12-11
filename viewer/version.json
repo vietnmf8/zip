@@ -1,6 +1,6 @@
 {
-  "version": "1.0.18",
+  "version": "1.0.19",
   "downloadUrl": "https://vietnmf8.github.io/zip/DriveStoryViewer-Team.zip",
   "repoUrl": "https://github.com/vietnmf8/zip",
-  "notes": "Thêm mục Mở xem Story / HTML trực tiếp ngay trên cùng của menu chuột phải Google Drive khi bấm vào file ZIP."
+  "notes": "Căn chỉnh mục Mở xem Story / HTML trong menu chuột phải Google Drive khớp từng pixel ngay trước Chuyển vào thùng rác và hỗ trợ phím tắt Ctrl+Q."
 }

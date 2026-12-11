@@ -462,19 +462,19 @@
     });
   }
 
-  function isElementVisible(node) {
+  function isElementVisible(node, minWidth = 1, minHeight = 1) {
     if (!node) return false;
     if (node.getAttribute?.('aria-hidden') === 'true') return false;
     if (node.style?.display === 'none' || node.style?.visibility === 'hidden') return false;
     if (typeof node.getBoundingClientRect === 'function') {
       const rect = node.getBoundingClientRect();
-      if (rect.width < 80 || rect.height < 60) return false;
+      if (rect.width < minWidth || rect.height < minHeight) return false;
     }
     return true;
   }
 
   function isDriveFileActionMenu(menuEl) {
-    if (!isElementVisible(menuEl)) return false;
+    if (!isElementVisible(menuEl, 80, 60)) return false;
     const items = Array.from(menuEl.querySelectorAll?.('[role="menuitem"]') || []).filter(
       (n) => n.id !== MENU_ITEM_ID,
     );
@@ -487,8 +487,8 @@
         .replace(/\s+/g, ' ')
         .trim();
       if (!txt) continue;
-      if (/\b(?:tải xuống|download)\b/i.test(txt)) hasDownload = true;
-      if (/\b(?:đổi tên|rename|tạo bản sao|make a copy|thông tin về tệp|file information|mở bằng|open with)\b/i.test(txt)) {
+      if (/(?:tải xuống|download)/i.test(txt)) hasDownload = true;
+      if (/(?:đổi tên|rename|tạo bản sao|make a copy|thông tin về tệp|file information|mở bằng|open with)/i.test(txt)) {
         hasFileAction = true;
       }
       if (hasDownload && hasFileAction) return true;
@@ -512,14 +512,15 @@
     item.className = 'dsv-menu-item';
     item.setAttribute('role', 'menuitem');
     item.tabIndex = 0;
+    // Outlined Material 3 play_circle icon (20x20, rgb(68, 71, 70)) matching native Drive icons
     item.innerHTML = `
       <span class="dsv-menu-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
-          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/>
+          <path d="M10 16.5l6-4.5-6-4.5v9zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/>
         </svg>
       </span>
       <span class="dsv-menu-label">Mở xem Story / HTML</span>
-      <span class="dsv-menu-badge">ZIP</span>
+      <span class="dsv-menu-shortcut">Ctrl+Q</span>
     `;
 
     const triggerOpen = (e) => {
@@ -549,6 +550,35 @@
     }
   }
 
+  function findMenuInsertionAnchor(targetMenu) {
+    const nativeItems = Array.from(targetMenu.querySelectorAll('[role="menuitem"]')).filter(
+      (n) => n.id !== MENU_ITEM_ID && isElementVisible(n, 20, 16),
+    );
+    if (!nativeItems.length) return null;
+
+    // 1. Prefer right before "Chuyển vào thùng rác" / "Move to trash" / "Remove"
+    // Note: Drive concatenates shortcut text without space (e.g. "Chuyển vào thùng rácDelete"), so avoid trailing \b
+    const trashItem = nativeItems.find((n) => {
+      const txt = String(n.textContent || n.getAttribute?.('aria-label') || '').trim();
+      return /(?:chuyển vào thùng rác|move to trash|move to bin)/i.test(txt) ||
+        /^(?:xóa|xoá|remove)(?:\s|delete|$)/i.test(txt);
+    });
+    if (trashItem && trashItem.parentNode) {
+      const prev = trashItem.previousElementSibling;
+      if (prev && prev.getAttribute?.('role') === 'separator' && prev.parentNode === trashItem.parentNode) {
+        return { parent: prev.parentNode, before: prev };
+      }
+      return { parent: trashItem.parentNode, before: trashItem };
+    }
+
+    // 2. Fallback for read-only Drive folders (no Trash option): right after last visible native item
+    const lastItem = nativeItems[nativeItems.length - 1];
+    if (lastItem && lastItem.parentNode) {
+      return { parent: lastItem.parentNode, before: lastItem.nextSibling || null };
+    }
+    return null;
+  }
+
   function syncDriveContextMenu(zipOverride) {
     const targetZip = zipOverride !== undefined ? zipOverride : activeZip;
     if (!targetZip?.fileId) {
@@ -569,10 +599,8 @@
       return false;
     }
 
-    const firstNativeItem = Array.from(targetMenu.querySelectorAll('[role="menuitem"]')).find(
-      (n) => n.id !== MENU_ITEM_ID,
-    );
-    if (!firstNativeItem || !firstNativeItem.parentNode) {
+    const anchor = findMenuInsertionAnchor(targetMenu);
+    if (!anchor || !anchor.parent) {
       return false;
     }
 
@@ -581,10 +609,10 @@
       menuItem = createDriveMenuItem();
     }
     menuItem._dsvTarget = targetZip;
-    menuItem.title = `Mở xem trực tiếp: ${targetZip.fileName || targetZip.fileId}`;
+    menuItem.title = `Mở xem trực tiếp: ${targetZip.fileName || targetZip.fileId} (Ctrl+Q)`;
 
-    if (menuItem.parentNode !== firstNativeItem.parentNode || menuItem.nextSibling !== firstNativeItem) {
-      firstNativeItem.parentNode.insertBefore(menuItem, firstNativeItem);
+    if (menuItem.parentNode !== anchor.parent || menuItem.nextSibling !== anchor.before) {
+      anchor.parent.insertBefore(menuItem, anchor.before);
     }
     return true;
   }
@@ -654,6 +682,29 @@
     queueMicrotask(refreshActiveZip);
   }
 
+  function isEditableElement(target) {
+    if (!target) return false;
+    const tag = String(target.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    return Boolean(target.isContentEditable);
+  }
+
+  function handleShortcutKeydown(event) {
+    if (!event || event.repeat) return;
+    if (!event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    const isQ = event.code === 'KeyQ' || String(event.key || '').toLowerCase() === 'q';
+    if (!isQ) return;
+    if (isEditableElement(event.target)) return;
+
+    const target = activeZip || detectPreviewOverlayZip() || detectSelectedRowZip();
+    if (!target?.fileId) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    closeDriveContextMenu();
+    openZipInViewer(target);
+  }
+
   if (window.__DSV_TEST_MODE__) {
     window.__DSV_DRIVE_HELPERS__ = {
       extractZipNameFromText,
@@ -663,6 +714,10 @@
       extractAnyFileInfoFromElement,
       isDriveFileActionMenu,
       syncDriveContextMenu,
+      handleShortcutKeydown,
+      setActiveZipForTest(z) {
+        activeZip = z;
+      },
     };
     return;
   }
@@ -671,6 +726,7 @@
   document.addEventListener('click', handleClickOutside, true);
   document.addEventListener('contextmenu', recordPointerTarget, true);
   document.addEventListener('dblclick', recordPointerTarget, true);
+  document.addEventListener('keydown', handleShortcutKeydown, true);
   document.addEventListener('keyup', () => scheduleRefresh(40), true);
 
   const observer = new MutationObserver((mutations) => {

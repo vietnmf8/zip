@@ -73,35 +73,36 @@
   white-space: nowrap;
 }
 
-/* Native-styled menu item injected into Google Drive's right-click / "..." file menu */
+/* Pixel-exact native Google Drive menu item (height 32px, padding 6px 12px, icon x=12 w=20, text x=48) */
 #dsv-drive-menu-item.dsv-menu-item {
   display: flex !important;
   align-items: center;
-  gap: 14px;
-  min-height: 36px;
-  padding: 6px 16px;
-  margin: 0 0 4px 0;
-  border-bottom: 1px solid rgba(60, 64, 67, 0.14);
+  gap: 16px;
+  height: 32px;
+  padding: 6px 12px;
+  margin: 0;
+  border: 0;
   background: transparent;
-  color: #1a73e8;
+  color: rgb(31, 31, 31);
   font-family: 'Google Sans', Roboto, Arial, sans-serif;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 20px;
+  letter-spacing: 0.2px;
   cursor: pointer;
   user-select: none;
   outline: none;
   box-sizing: border-box;
-  transition: background-color 0.12s ease;
+  transition: background-color 0.08s ease;
 }
 
 #dsv-drive-menu-item.dsv-menu-item:hover,
 #dsv-drive-menu-item.dsv-menu-item:focus-visible {
-  background-color: rgba(26, 115, 232, 0.08);
+  background-color: rgba(31, 31, 31, 0.08);
 }
 
 #dsv-drive-menu-item.dsv-menu-item:active {
-  background-color: rgba(26, 115, 232, 0.14);
+  background-color: rgba(31, 31, 31, 0.12);
 }
 
 #dsv-drive-menu-item .dsv-menu-icon {
@@ -111,23 +112,24 @@
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-  color: #1a73e8;
+  color: rgb(68, 71, 70);
 }
 
 #dsv-drive-menu-item .dsv-menu-label {
   flex: 1;
   min-width: 0;
+  color: rgb(31, 31, 31);
+  font-size: 14px;
+  font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-#dsv-drive-menu-item .dsv-menu-badge {
-  font-size: 11px;
-  font-weight: 600;
-  color: #1a73e8;
-  background: rgba(26, 115, 232, 0.1);
-  padding: 1px 6px;
-  border-radius: 999px;
+#dsv-drive-menu-item .dsv-menu-shortcut {
+  margin-left: 16px;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgb(68, 71, 70);
   flex-shrink: 0;
 }
