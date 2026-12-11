@@ -1,6 +1,6 @@
 {
-  "version": "1.0.19",
+  "version": "1.0.20",
   "downloadUrl": "https://vietnmf8.github.io/zip/DriveStoryViewer-Team.zip",
   "repoUrl": "https://github.com/vietnmf8/zip",
-  "notes": "Căn chỉnh mục Mở xem Story / HTML trong menu chuột phải Google Drive khớp từng pixel ngay trước Chuyển vào thùng rác và hỗ trợ phím tắt Ctrl+Q."
+  "notes": "Gỡ bỏ nút nổi góc dưới bên phải cho gọn giao diện, chỉ giữ 1 thao tác duy nhất: chuột phải → Mở xem Story / HTML (hoặc phím tắt Ctrl+Q)."
 }

@@ -1,12 +1,11 @@
 // Google Drive content script: detects selected or previewed ZIP/archive files
-// (even when renamed without ".zip" suffix or containing "/") and shows
-// a 1-click floating button to open story.html / index.html in a new tab.
+// (even when renamed without ".zip" suffix or containing "/"), injects a native
+// right-click menu item before "Move to trash", and supports Ctrl+Q shortcut.
 
 (() => {
   if (window.__DSV_DRIVE_CONTENT_INSTALLED__) return;
   window.__DSV_DRIVE_CONTENT_INSTALLED__ = true;
 
-  const FAB_ID = 'dsv-open-zip-fab';
   const MENU_ITEM_ID = 'dsv-drive-menu-item';
   let activeZip = null; // { fileId, fileName, authUser, driveHint }
   let lastClickedZip = null;
@@ -345,112 +344,6 @@
     return null;
   }
 
-  function ensureFab() {
-    let fab = document.getElementById(FAB_ID);
-    if (!fab) {
-      fab = document.createElement('button');
-      fab.id = FAB_ID;
-      fab.type = 'button';
-      fab.className = 'dsv-fab dsv-hidden';
-      fab.innerHTML = `
-        <span class="dsv-fab-icon" aria-hidden="true">▶</span>
-        <span class="dsv-fab-text">
-          <span class="dsv-fab-label">Mở xem Story / HTML</span>
-          <span class="dsv-fab-sub"></span>
-        </span>
-      `;
-      fab.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!activeZip?.fileId) return;
-        chrome.runtime.sendMessage({
-          type: 'OPEN_DRIVE_ZIP',
-          fileId: activeZip.fileId,
-          fileName: activeZip.fileName,
-          authUser: activeZip.authUser || getAuthUser(),
-          driveHint: activeZip.driveHint || '',
-        });
-      });
-      document.documentElement.appendChild(fab);
-      // Force initial layout in hidden state so the very first show animates smoothly upward
-      void fab.offsetWidth;
-    }
-    return fab;
-  }
-
-  let isFabVisible = false;
-  let fabAnim = null;
-
-  function animateFab(fab, show) {
-    if (fabAnim) {
-      fabAnim.cancel();
-      fabAnim = null;
-    }
-    if (typeof fab.animate !== 'function') {
-      fab.classList.toggle('dsv-hidden', !show);
-      return;
-    }
-    if (show) {
-      fab.classList.remove('dsv-hidden');
-      fabAnim = fab.animate(
-        [
-          { opacity: 0, transform: 'translate3d(0, 72px, 0) scale(0.94)' },
-          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
-        ],
-        { duration: 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
-      );
-      fabAnim.onfinish = () => {
-        if (fabAnim) {
-          fabAnim.cancel();
-          fabAnim = null;
-        }
-      };
-    } else {
-      fab.classList.add('dsv-hidden');
-      fabAnim = fab.animate(
-        [
-          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
-          { opacity: 0, transform: 'translate3d(0, 72px, 0) scale(0.94)' },
-        ],
-        { duration: 240, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
-      );
-      fabAnim.onfinish = () => {
-        if (fabAnim) {
-          fabAnim.cancel();
-          fabAnim = null;
-        }
-      };
-    }
-  }
-
-  function renderFab() {
-    const fab = ensureFab();
-    const shouldShow = Boolean(activeZip?.fileId);
-
-    if (!shouldShow) {
-      fab.tabIndex = -1;
-      if (isFabVisible) {
-        isFabVisible = false;
-        animateFab(fab, false);
-      } else {
-        fab.classList.add('dsv-hidden');
-      }
-      return;
-    }
-
-    const sub = fab.querySelector('.dsv-fab-sub');
-    if (sub) {
-      sub.textContent = activeZip.fileName || 'File ZIP';
-    }
-    fab.title = `Mở xem trực tiếp: ${activeZip.fileName || activeZip.fileId}`;
-    fab.tabIndex = 0;
-
-    if (!isFabVisible) {
-      isFabVisible = true;
-      animateFab(fab, true);
-    }
-  }
-
   function openZipInViewer(target) {
     if (!target?.fileId) return;
     chrome.runtime.sendMessage({
@@ -634,7 +527,6 @@
     refreshTimer = null;
     refreshDueAt = 0;
     activeZip = detectPreviewOverlayZip() || detectSelectedRowZip();
-    renderFab();
     syncDriveContextMenu();
   }
 
@@ -648,7 +540,7 @@
   }
 
   function recordPointerTarget(event) {
-    if (event.target?.closest?.(`#${FAB_ID}, #${MENU_ITEM_ID}`)) return;
+    if (event.target?.closest?.(`#${MENU_ITEM_ID}`)) return;
     const anyFile = extractAnyFileInfoFromElement(event.target);
     if (anyFile) {
       lastClickedAnyFile = anyFile;
@@ -657,11 +549,9 @@
     if (info) {
       lastClickedZip = info;
       activeZip = info;
-      renderFab();
     } else if (anyFile) {
-      // Clicked another non-ZIP file/folder row -> slide down immediately (0 ms)
+      // Clicked another non-ZIP file/folder row -> clear active ZIP and remove injected menu item
       activeZip = null;
-      renderFab();
       removeDriveMenuItem();
     } else {
       scheduleRefresh(16);
@@ -676,7 +566,7 @@
   }
 
   function handleClickOutside(event) {
-    if (event.target?.closest?.(`#${FAB_ID}, #${MENU_ITEM_ID}`)) return;
+    if (event.target?.closest?.(`#${MENU_ITEM_ID}`)) return;
     if (extractZipInfoFromElement(event.target)) return;
     // Drive clears selection on click/pointerup -> refresh on next microtask (0 ms)
     queueMicrotask(refreshActiveZip);
@@ -770,10 +660,6 @@
       clearTimeout(t);
     }
     menuSyncTimers.clear();
-    if (fabAnim) {
-      fabAnim.cancel();
-      fabAnim = null;
-    }
   });
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -785,6 +671,5 @@
     return false;
   });
 
-  ensureFab();
   scheduleRefresh(400);
 })();

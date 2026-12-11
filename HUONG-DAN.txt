@@ -7,8 +7,8 @@
    - Mo Chrome, go len thanh dia chi:  chrome://extensions
    - Bat nut "Che do danh cho nha phat trien" (Developer mode) o goc tren ben phai.
    - Bam "Tai tien ich da giai nen" (Load unpacked) -> chon thu muc "extension".
-   - Xong! Vao Google Drive, chon file .zip / tep nen va bam nut xanh
-     "Mo xem Story / HTML" o goc duoi ben phai de xem thang sang tab moi.
+   - Xong! Vao Google Drive, bam chuot phai vao file .zip / tep nen -> chon
+     "Mo xem Story / HTML" (hoac chon file roi bam Ctrl+Q) de xem thang sang tab moi.
 
 2. CAP NHAT KHI CO BAN MOI (chi 2 click):
    - Khi bieu tuong Drive Story Viewer tren Chrome hien nhan do "NEW":
