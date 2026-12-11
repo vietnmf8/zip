@@ -447,6 +447,11 @@ chrome.runtime.onConnect.addListener((port) => {
       if (!checkedHeader) {
         throw new Error('Tệp ZIP trống hoặc không nhận được dữ liệu.');
       }
+      if (totalBytes > 0 && receivedBytes !== totalBytes) {
+        throw new Error(
+          `Tải tệp ZIP từ Google Drive bị ngắt giữa chừng (${receivedBytes}/${totalBytes} bytes). Hãy bấm Thử lại.`,
+        );
+      }
 
       safePost({
         type: 'DONE',

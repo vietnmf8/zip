@@ -11,7 +11,7 @@ import {
 } from './zip-reader.js';
 import { getZipFile, getOrCreateExtractedFile, sanitizeKey } from './storage.js';
 
-const SHELL_CACHE = 'dsv-shell-v6';
+const SHELL_CACHE = 'dsv-shell-v7';
 const MAX_SW_MEMORY_ZIPS = 5;
 const SHELL_ASSETS = [
   './',

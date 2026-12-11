@@ -7,6 +7,7 @@
 
   const PAGE_SOURCE = 'dsv-viewer-page';
   const EXT_SOURCE = 'dsv-extension-bridge';
+  const activeRequestIds = new Set();
 
   function base64ToUint8Array(b64) {
     const binary = atob(b64);
@@ -59,10 +60,14 @@
     if (msg.type !== 'REQUEST_DRIVE_DOWNLOAD') return;
 
     const { requestId, fileId, fileName, authUser } = msg;
+    // Deduplicate retries for the same requestId so two streams can never interleave into one OPFS file
+    if (!requestId || activeRequestIds.has(requestId)) return;
+    activeRequestIds.add(requestId);
     let port;
     try {
       port = chrome.runtime.connect({ name: 'zip-stream' });
     } catch (err) {
+      activeRequestIds.delete(requestId);
       window.postMessage(
         {
           source: EXT_SOURCE,
@@ -99,6 +104,7 @@
 
       if (reply.type === 'DONE' || reply.type === 'ERROR') {
         finished = true;
+        activeRequestIds.delete(requestId);
         window.postMessage({ source: EXT_SOURCE, ...reply }, '*');
         try {
           port.disconnect();
@@ -112,6 +118,7 @@
     });
 
     port.onDisconnect.addListener(() => {
+      activeRequestIds.delete(requestId);
       if (!finished) {
         const lastErr = chrome.runtime.lastError?.message;
         window.postMessage(

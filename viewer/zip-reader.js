@@ -88,8 +88,9 @@ export async function parseZipIndex(blob) {
   let cdSize = tailView.getUint32(eocdOffsetInTail + 12, true);
   let cdOffset = tailView.getUint32(eocdOffsetInTail + 16, true);
 
-  // Check for ZIP64 EOCD Locator right before EOCD
+  // Track true Central Directory end offset so we can validate/recover if prepended bytes exist
   const eocdAbsOffset = tailStart + eocdOffsetInTail;
+  let cdEndOffset = eocdAbsOffset;
   if (
     (totalEntries === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) &&
     eocdAbsOffset >= 20
@@ -104,23 +105,49 @@ export async function parseZipIndex(blob) {
         totalEntries = readUint64LE(z64View, 32);
         cdSize = readUint64LE(z64View, 40);
         cdOffset = readUint64LE(z64View, 48);
+        cdEndOffset = z64EocdOffset;
       }
     }
   }
 
   if (cdOffset + cdSize > blob.size) {
-    throw new Error('Tệp ZIP bị hỏng hoặc tải chưa hoàn chỉnh (Central Directory vượt kích thước tệp).');
+    const err = new Error('Tệp ZIP bị hỏng hoặc tải chưa hoàn chỉnh (Central Directory vượt kích thước tệp).');
+    err.code = 'ZIP_CORRUPT';
+    throw err;
   }
 
-  const cdBuf = await readRangeBuffer(blob, cdOffset, cdSize);
-  const cdView = new DataView(cdBuf);
-  const cdBytes = new Uint8Array(cdBuf);
+  let cdBuf = await readRangeBuffer(blob, cdOffset, cdSize);
+  let cdView = new DataView(cdBuf);
+  let cdBytes = new Uint8Array(cdBuf);
+  let offsetDelta = 0;
+
+  // Validate Central Directory signature; if mismatched (e.g. prepended bytes), try cdEndOffset - cdSize
+  if (cdSize >= 4 && cdView.getUint32(0, true) !== SIG_CENTRAL_FILE) {
+    const fallbackOffset = cdEndOffset - cdSize;
+    if (fallbackOffset >= 0 && fallbackOffset !== cdOffset && fallbackOffset + cdSize <= blob.size) {
+      const fbBuf = await readRangeBuffer(blob, fallbackOffset, cdSize);
+      const fbView = new DataView(fbBuf);
+      if (fbView.getUint32(0, true) === SIG_CENTRAL_FILE) {
+        offsetDelta = fallbackOffset - cdOffset;
+        cdBuf = fbBuf;
+        cdView = fbView;
+        cdBytes = new Uint8Array(fbBuf);
+      }
+    }
+  }
+
+  if (cdSize >= 4 && cdView.getUint32(0, true) !== SIG_CENTRAL_FILE) {
+    const err = new Error('Tệp ZIP bị hỏng hoặc tải chưa trọn vẹn (sai chữ ký Central Directory).');
+    err.code = 'ZIP_CORRUPT';
+    throw err;
+  }
 
   const entries = new Map();
   const list = [];
   let pos = 0;
+  let parsedRecords = 0;
 
-  while (pos + 46 <= cdBytes.byteLength && list.length < totalEntries) {
+  while (pos + 46 <= cdBytes.byteLength) {
     if (cdView.getUint32(pos, true) !== SIG_CENTRAL_FILE) {
       break;
     }
@@ -155,6 +182,7 @@ export async function parseZipIndex(blob) {
     }
 
     pos = extraStart + extraLen + commentLen;
+    parsedRecords += 1;
 
     const normalized = normalizeZipPath(rawName);
     if (!normalized || normalized.endsWith('/')) {
@@ -166,12 +194,18 @@ export async function parseZipIndex(blob) {
       compressionMethod,
       compressedSize,
       uncompressedSize,
-      localHeaderOffset,
+      localHeaderOffset: localHeaderOffset + offsetDelta,
       dataOffset: null,
     };
 
     entries.set(normalized, entry);
     list.push(entry);
+  }
+
+  if (totalEntries > 0 && parsedRecords === 0) {
+    const err = new Error('Tệp ZIP bị hỏng hoặc tải chưa trọn vẹn (không đọc được mục lục tệp).');
+    err.code = 'ZIP_CORRUPT';
+    throw err;
   }
 
   return { entries, list };

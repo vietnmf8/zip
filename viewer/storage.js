@@ -12,6 +12,15 @@ export function sanitizeKey(raw) {
     .slice(0, 120);
 }
 
+// Serialize OPFS read/delete/write per ZIP key across concurrent tabs using Web Locks API
+export async function withZipLock(key, fn) {
+  const safe = sanitizeKey(key);
+  if (typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function') {
+    return navigator.locks.request(`dsv-zip-${safe}`, fn);
+  }
+  return fn();
+}
+
 async function getDir(name, create = true) {
   const root = await navigator.storage.getDirectory();
   return root.getDirectoryHandle(name, { create });

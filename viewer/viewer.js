@@ -1,6 +1,7 @@
 import { parseZipIndex, detectEntryHtml } from './zip-reader.js';
 import {
   sanitizeKey,
+  withZipLock,
   getZipFile,
   createZipWriter,
   deleteCachedZip,
@@ -67,15 +68,19 @@ function resetLoadingProgress() {
 }
 
 function showView(mode) {
-  el.stage.classList.toggle('hidden', mode !== 'stage');
+  // Keep #stage laid out at full 100vw x 100vh behind #overlay during 'mounting'
+  // so Storyline 360 measures true viewport/button widths (never 0x0 display:none).
+  const stageLaidOut = mode === 'stage' || mode === 'mounting';
+  const showLoadingCard = mode === 'loading' || mode === 'mounting';
+  el.stage.classList.toggle('hidden', !stageLaidOut);
   el.overlay.classList.toggle('hidden', mode === 'stage');
-  el.loadingCard.classList.toggle('hidden', mode !== 'loading');
+  el.loadingCard.classList.toggle('hidden', !showLoadingCard);
   el.errorCard.classList.toggle('hidden', mode !== 'error');
   el.dropCard.classList.toggle('hidden', mode !== 'drop');
 }
 
-function setLoading(title, subtitle, percent = null, meta = '', stepText = '') {
-  showView('loading');
+function setLoading(title, subtitle, percent = null, meta = '', stepText = '', viewMode = 'loading') {
+  showView(viewMode);
   if (el.loadingStep) {
     el.loadingStep.textContent = stepText || '';
     el.loadingStep.classList.toggle('hidden', !stepText);
@@ -167,7 +172,10 @@ function mountCourse(session, entryPath) {
     99,
     'Sắp xong...',
     'Bước 3/3 • Khởi chạy',
+    'mounting',
   );
+  // Ensure the iframe has its full 100vw x 100vh layout box before story.html boots
+  void el.stage.offsetWidth;
 
   let revealed = false;
   const reveal = () => {
@@ -306,6 +314,8 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
 
     let writable = null;
     let writeChain = Promise.resolve();
+    let started = false;
+    let writtenBytes = 0;
     let receivedBytes = 0;
     let totalBytes = 0;
     let etag = '';
@@ -398,6 +408,8 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
       }
 
       if (msg.type === 'START') {
+        if (started) return;
+        started = true;
         totalBytes = Number(msg.totalBytes) || 0;
         if (msg.etag) etag = String(msg.etag);
         if (msg.lastModified) lastModified = String(msg.lastModified);
@@ -411,9 +423,11 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
           totalBytes > 0 ? `0% • 0 B / ${formatBytes(totalBytes)}` : 'Đang nhận dữ liệu từ Google Drive...',
           'Bước 2/3 • Đang tải xuống',
         );
-        writeChain = writeChain.then(async () => {
-          writable = await createZipWriter(key);
-        });
+        writeChain = writeChain
+          .then(async () => {
+            if (!writable) writable = await createZipWriter(key);
+          })
+          .catch((e) => fail(`Lỗi mở bộ nhớ OPFS: ${e.message}`));
         return;
       }
 
@@ -443,6 +457,7 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
           .then(async () => {
             if (!writable) writable = await createZipWriter(key);
             await writable.write(chunkBytes);
+            writtenBytes += chunkBytes.byteLength;
           })
           .catch((e) => fail(`Lỗi ghi bộ nhớ OPFS: ${e.message}`));
         return;
@@ -451,9 +466,16 @@ function requestDriveDownload({ fileId, fileName, authUser }) {
       if (msg.type === 'DONE') {
         if (msg.etag) etag = String(msg.etag);
         if (msg.lastModified) lastModified = String(msg.lastModified);
+        const expectedBytes = Number(msg.receivedBytes) || totalBytes || 0;
         writeChain
           .then(async () => {
+            if (settled) return;
             if (!writable) throw new Error('Không nhận được dữ liệu tệp ZIP từ Google Drive.');
+            if (expectedBytes > 0 && writtenBytes !== expectedBytes) {
+              throw new Error(
+                `Dữ liệu tệp ZIP tải về không khớp dung lượng (${writtenBytes}/${expectedBytes} bytes). Hãy thử lại.`,
+              );
+            }
             await writable.close();
             writable = null;
             if (settled) return;
@@ -496,49 +518,63 @@ async function openDriveZip({
       'Bước 1/3 • Kiểm tra Google Drive',
     );
 
-    if (!forceReload) {
-      const existingFile = await getZipFile(key);
-      if (existingFile) {
-        const metaList = await readMetaList();
-        const cachedMeta = metaList.find((m) => m.key === key) || { size: existingFile.size };
-        const remoteMeta = await requestDriveMeta({ fileId, authUser });
+    await withZipLock(key, async () => {
+      if (!forceReload) {
+        const existingFile = await getZipFile(key);
+        if (existingFile) {
+          const metaList = await readMetaList();
+          const cachedMeta = metaList.find((m) => m.key === key) || { size: existingFile.size };
+          const remoteMeta = await requestDriveMeta({ fileId, authUser });
 
-        if (isDriveCacheValid({ ...cachedMeta, size: existingFile.size }, remoteMeta, driveHint)) {
-          const openedFromCache = await openCachedPackage(key, {
-            name: fileName,
-            driveId: fileId,
-            authUser,
-            etag: remoteMeta.etag || cachedMeta.etag || '',
-            lastModified: remoteMeta.lastModified || cachedMeta.lastModified || '',
-            driveHint: driveHint || cachedMeta.driveHint || '',
-          });
-          if (openedFromCache) return;
+          if (isDriveCacheValid({ ...cachedMeta, size: existingFile.size }, remoteMeta, driveHint)) {
+            try {
+              const openedFromCache = await openCachedPackage(key, {
+                name: fileName,
+                driveId: fileId,
+                authUser,
+                etag: remoteMeta.etag || cachedMeta.etag || '',
+                lastModified: remoteMeta.lastModified || cachedMeta.lastModified || '',
+                driveHint: driveHint || cachedMeta.driveHint || '',
+              });
+              if (openedFromCache) return;
+            } catch {
+              // Cached OPFS copy was corrupted/incomplete — fall through to clean re-download automatically
+            }
+          }
+
+          // File changed on Drive (or metadata/cache could not be verified): purge stale cache before downloading
+          setLoading(
+            fileName || 'Phát hiện phiên bản mới trên Drive',
+            'File trên Drive vừa được cập nhật — đang tải bản mới nhất...',
+            null,
+            'Đang kết nối Google Drive...',
+            'Bước 1/3 • Phát hiện bản mới',
+          );
+          await deleteCachedZip(key);
+          notifySwInvalidate(key);
         }
-
-        // File changed on Drive (or metadata could not be verified): purge stale cache before downloading
-        setLoading(
-          fileName || 'Phát hiện phiên bản mới trên Drive',
-          'File trên Drive vừa được cập nhật — đang tải bản mới nhất...',
-          null,
-          'Đang kết nối Google Drive...',
-          'Bước 1/3 • Phát hiện bản mới',
-        );
+      } else {
         await deleteCachedZip(key);
         notifySwInvalidate(key);
       }
-    } else {
-      await deleteCachedZip(key);
-      notifySwInvalidate(key);
-    }
 
-    const dl = await requestDriveDownload({ fileId, fileName, authUser });
-    await openCachedPackage(key, {
-      name: fileName,
-      driveId: fileId,
-      authUser,
-      etag: dl.etag || '',
-      lastModified: dl.lastModified || '',
-      driveHint,
+      const dl = await requestDriveDownload({ fileId, fileName, authUser });
+      try {
+        await openCachedPackage(key, {
+          name: fileName,
+          driveId: fileId,
+          authUser,
+          etag: dl.etag || '',
+          lastModified: dl.lastModified || '',
+          driveHint,
+        });
+      } catch (openErr) {
+        if (openErr?.code === 'ZIP_CORRUPT') {
+          await deleteCachedZip(key);
+          notifySwInvalidate(key);
+        }
+        throw openErr;
+      }
     });
   } catch (err) {
     showError(err?.message || 'Đã xảy ra lỗi khi mở file ZIP từ Google Drive.', {

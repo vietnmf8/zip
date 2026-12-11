@@ -14,7 +14,7 @@ import {
   detectEntryHtml,
 } from '../viewer/zip-reader.js';
 import { installScormMock } from '../viewer/scorm-mock.js';
-import { sanitizeKey, saveMetaEntry, readMetaList } from '../viewer/storage.js';
+import { sanitizeKey, withZipLock, saveMetaEntry, readMetaList } from '../viewer/storage.js';
 import { normalizeViewerUrl, DEFAULT_VIEWER_URL } from '../extension/config.js';
 import { extractConfirmDownloadUrl } from '../extension/drive-download.js';
 import { compareVersions } from '../extension/version.js';
@@ -592,4 +592,94 @@ test('Project packaging integrity: manifest files, SW shell assets, and version 
   for (const rel of assetMatches) {
     assert.ok(existsSync(join(ROOT_DIR, 'viewer', rel)), `Missing viewer shell asset: ${rel}`);
   }
+});
+
+test('parseZipIndex rejects corrupted Central Directory with ZIP_CORRUPT and recovers prepended-offset ZIPs', async () => {
+  const validZip = createCustomZipBlob(`
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+    zf.writestr('story.html', '<html><body>OK</body></html>')
+`);
+  const validBytes = new Uint8Array(await validZip.arrayBuffer());
+
+  // 1. Prepended bytes (e.g. SFX header): cdOffset is shifted by prefix, recovered cleanly via cdEndOffset - cdSize
+  const prefix = new Uint8Array(64).fill(0x41);
+  const prefixed = new Uint8Array(prefix.byteLength + validBytes.byteLength);
+  prefixed.set(prefix, 0);
+  prefixed.set(validBytes, prefix.byteLength);
+  const recovered = await parseZipIndex(new Blob([prefixed]));
+  assert.equal(recovered.list.length, 1);
+  assert.equal(recovered.list[0].path, 'story.html');
+  const htmlBytes = await readEntryBytes(new Blob([prefixed]), recovered.list[0]);
+  assert.match(new TextDecoder().decode(htmlBytes), /OK/);
+
+  // 2. Corrupted Central Directory (valid EOCD at tail, garbage where CD should be) throws ZIP_CORRUPT (never silent list=[])
+  const corrupted = new Uint8Array(validBytes);
+  // Overwrite Central Directory signature bytes right before the 22-byte EOCD
+  const view = new DataView(corrupted.buffer);
+  const cdOffset = view.getUint32(corrupted.byteLength - 6, true);
+  corrupted[cdOffset] = 0x00;
+  corrupted[cdOffset + 1] = 0x00;
+  await assert.rejects(
+    () => parseZipIndex(new Blob([corrupted])),
+    (err) => err && err.code === 'ZIP_CORRUPT',
+  );
+});
+
+test('viewer-bridge deduplicates duplicate REQUEST_DRIVE_DOWNLOAD with same requestId and withZipLock runs cleanly', async () => {
+  const code = readFileSync(join(ROOT_DIR, 'extension/viewer-bridge.js'), 'utf8');
+  let pageMessageListener = null;
+  let connectCount = 0;
+
+  const sandbox = {
+    window: {
+      addEventListener(type, fn) {
+        if (type === 'message') pageMessageListener = fn;
+      },
+      postMessage() {},
+    },
+    chrome: {
+      runtime: {
+        connect() {
+          connectCount += 1;
+          return {
+            onMessage: { addListener() {} },
+            onDisconnect: { addListener() {} },
+            postMessage() {},
+            disconnect() {},
+          };
+        },
+      },
+    },
+    Uint8Array,
+    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+  };
+
+  vm.runInNewContext(code, sandbox);
+  const reqMsg = {
+    source: sandbox.window,
+    data: {
+      source: 'dsv-viewer-page',
+      type: 'REQUEST_DRIVE_DOWNLOAD',
+      requestId: 'req_dup_1',
+      fileId: '1abc',
+      fileName: 'test.zip',
+      authUser: '0',
+    },
+  };
+  pageMessageListener(reqMsg);
+  pageMessageListener(reqMsg); // duplicate retry for same requestId must be ignored
+  assert.equal(connectCount, 1);
+
+  const lockResult = await withZipLock('drive_1abc', async () => 'locked-ok');
+  assert.equal(lockResult, 'locked-ok');
+});
+
+test('viewer keeps #stage laid out behind #overlay during mounting (prevents Storyline 0x0 button overlap)', () => {
+  const viewerSrc = readFileSync(join(ROOT_DIR, 'viewer/viewer.js'), 'utf8');
+  const cssSrc = readFileSync(join(ROOT_DIR, 'viewer/styles.css'), 'utf8');
+  assert.match(viewerSrc, /stageLaidOut\s*=\s*mode\s*===\s*'stage'\s*\|\|\s*mode\s*===\s*'mounting'/);
+  assert.match(viewerSrc, /'mounting'/);
+  assert.match(cssSrc, /\.stage\s*\{[^}]*z-index:\s*1;/);
+  assert.match(cssSrc, /\.overlay\s*\{[^}]*z-index:\s*10;/);
 });
