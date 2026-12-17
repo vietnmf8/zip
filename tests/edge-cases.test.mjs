@@ -143,10 +143,12 @@ with zipfile.ZipFile(zip_path, 'w') as zf:
     return await p;
   };
 
-  // Query string + case-insensitive lookup
+  // Query string + case-insensitive lookup (includes pre-gesture autoplay gate for HTML)
   const htmlRes = await dispatch('https://vietnmf8.github.io/zip/preview/drive_edge1/STORY.HTML?v=123');
   assert.equal(htmlRes.status, 200);
-  assert.equal(await htmlRes.text(), '<h1>Edge SW</h1>');
+  const htmlText = await htmlRes.text();
+  assert.match(htmlText, /data-dsv-autoplay-gate/);
+  assert.match(htmlText, /<h1>Edge SW<\/h1>/);
 
   // Open-ended range (bytes=1000-)
   const openRes = await dispatch('https://vietnmf8.github.io/zip/preview/drive_edge1/story_content/clip.mp4', {

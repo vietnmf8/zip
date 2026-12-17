@@ -10,8 +10,9 @@ import {
   normalizeZipPath,
 } from './zip-reader.js';
 import { getZipFile, getOrCreateExtractedFile, sanitizeKey } from './storage.js';
+import { injectAutoplayGateHtml } from './autoplay-gate.js';
 
-const SHELL_CACHE = 'dsv-shell-v7';
+const SHELL_CACHE = 'dsv-shell-v8';
 const MAX_SW_MEMORY_ZIPS = 5;
 const SHELL_ASSETS = [
   './',
@@ -22,6 +23,7 @@ const SHELL_ASSETS = [
   './storage.js',
   './scorm-mock.js',
   './cache-check.js',
+  './autoplay-gate.js',
 ];
 
 const SHELL_PATH_SET = new Set([
@@ -33,6 +35,7 @@ const SHELL_PATH_SET = new Set([
   'storage.js',
   'scorm-mock.js',
   'cache-check.js',
+  'autoplay-gate.js',
 ]);
 
 // In-memory index cache (key -> { file, entries, lowerMap })
@@ -189,6 +192,20 @@ async function handlePreviewRequest(request, key, rawEntryPath) {
   }
 
   const stream = await readEntryStream(loaded.file, entry);
+  if (contentType.startsWith('text/html')) {
+    const rawHtml = await new Response(stream).text();
+    const patchedBytes = new TextEncoder().encode(injectAutoplayGateHtml(rawHtml));
+    return new Response(patchedBytes, {
+      status: 200,
+      headers: {
+        'Content-Type': contentType,
+        'Content-Length': String(patchedBytes.byteLength),
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+
   const headers = {
     'Content-Type': contentType,
     'Accept-Ranges': 'bytes',
